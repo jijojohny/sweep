@@ -1,0 +1,11 @@
+node_modules/
+web/node_modules/
+web/.next/
+web/.env.local
+contracts/cache/
+contracts/out/
+contracts/broadcast/
+.DS_Store
+*.log
+.env
+.env.local
