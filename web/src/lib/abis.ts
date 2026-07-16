@@ -56,6 +56,37 @@ export const monSweepAbi = [
     stateMutability: "nonpayable",
   },
   {
+    type: "function",
+    name: "sweepAmounts",
+    inputs: [
+      { name: "tokens", type: "address[]", internalType: "address[]" },
+      { name: "amounts", type: "uint256[]", internalType: "uint256[]" },
+      { name: "to", type: "address", internalType: "address" },
+    ],
+    outputs: [
+      { name: "succeeded", type: "uint256", internalType: "uint256" },
+    ],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "owner",
+    inputs: [],
+    outputs: [{ name: "", type: "address", internalType: "address" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "rescueToken",
+    inputs: [
+      { name: "token", type: "address", internalType: "address" },
+      { name: "to", type: "address", internalType: "address" },
+      { name: "amount", type: "uint256", internalType: "uint256" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
     type: "event",
     name: "TokenSwept",
     inputs: [
@@ -111,8 +142,36 @@ export const monSweepAbi = [
     ],
     anonymous: false,
   },
+  {
+    type: "event",
+    name: "Rescued",
+    inputs: [
+      {
+        name: "token",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "to",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "amount",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+    ],
+    anonymous: false,
+  },
   { type: "error", name: "EmptyTokenList", inputs: [] },
   { type: "error", name: "ZeroSink", inputs: [] },
+  { type: "error", name: "LengthMismatch", inputs: [] },
+  { type: "error", name: "NotOwner", inputs: [] },
+  { type: "error", name: "ZeroAddress", inputs: [] },
 ] as const;
 
 export const erc20Abi = [

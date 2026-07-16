@@ -49,11 +49,16 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Features
 
-- **Batch dust sweep** — `sweep` / `sweepTo` with try/catch isolation
+- **Batch dust sweep** — `sweep` / `sweepTo` / `sweepAmounts` with try/catch isolation
 - **Custom sink** — burn address or any destination per batch
-- **Dust threshold** — tune what auto-selects as junk
+- **Dust threshold + dust-only filter** — tune and filter junk
+- **Gas preview** — estimate approve count + sweep gas before signing
+- **Network guard** — one-click switch to Monad Testnet
+- **Share proof** — copyable on-chain cleanup receipt after sweep
 - **Batch revoke** — select many approvals and clear them
 - **Activity** — on-chain `BatchSwept` history for your wallet
+- **Leaderboard** — top cleaners by `sweptByUser`
+- **Rescue** — owner can recover tokens accidentally sent to MonSweep
 - **Demo integrity** — success only after confirmed receipts + counter refresh
 
 ## License

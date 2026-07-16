@@ -146,4 +146,46 @@ contract MonSweepTest is Test {
 
         assertEq(a.balanceOf(sink), 100e18);
     }
+
+    function test_SweepAmountsPartial() public {
+        address[] memory tokens = new address[](1);
+        tokens[0] = address(a);
+        uint256[] memory amounts = new uint256[](1);
+        amounts[0] = 40e18;
+
+        vm.prank(user);
+        uint256 succeeded = sweeper.sweepAmounts(tokens, amounts, sink);
+
+        assertEq(succeeded, 1);
+        assertEq(a.balanceOf(user), 60e18);
+        assertEq(a.balanceOf(sink), 40e18);
+    }
+
+    function test_SweepAmountsZeroMeansFull() public {
+        address[] memory tokens = new address[](1);
+        tokens[0] = address(b);
+        uint256[] memory amounts = new uint256[](1);
+        amounts[0] = 0;
+
+        vm.prank(user);
+        sweeper.sweepAmounts(tokens, amounts, address(0));
+
+        assertEq(b.balanceOf(user), 0);
+        assertEq(b.balanceOf(sink), 50e18);
+    }
+
+    function test_RescueToken() public {
+        a.mint(address(sweeper), 7e18);
+        address recipient = makeAddr("recipient");
+
+        sweeper.rescueToken(address(a), recipient, 7e18);
+        assertEq(a.balanceOf(recipient), 7e18);
+    }
+
+    function test_RescueOnlyOwner() public {
+        a.mint(address(sweeper), 1e18);
+        vm.prank(user);
+        vm.expectRevert(MonSweep.NotOwner.selector);
+        sweeper.rescueToken(address(a), user, 1e18);
+    }
 }

@@ -2,13 +2,14 @@
 @import "@rainbow-me/rainbowkit/styles.css";
 
 :root {
-  --ink: #14221a;
-  --paper: #eef3ec;
-  --leaf: #1f6b3a;
-  --broom: #c6e53a;
-  --mist: #d5e0d4;
-  --danger: #b42318;
-  --mute: #5c6b60;
+  --paper: #ffffff;
+  --ink: #0a0a0a;
+  --leaf: #6e54ff;
+  --broom: #ffffff;
+  --mist: #f4f2ff;
+  --line: #6e54ff;
+  --danger: #e11d48;
+  --mute: #5c5678;
   --background: var(--paper);
   --foreground: var(--ink);
 }
@@ -31,6 +32,22 @@ body {
   font-family: var(--font-syne), var(--font-dm), system-ui, sans-serif;
 }
 
+.font-mono {
+  font-family: var(--font-plex), ui-monospace, monospace;
+}
+
+/* Technical frame helpers */
+.tech-frame {
+  border: 1px solid var(--leaf);
+}
+
+.tech-label {
+  font-family: var(--font-plex), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -40,22 +57,10 @@ body {
   }
 }
 
-@keyframes fade-in-delay {
-  0% {
-    opacity: 0;
-  }
-  40% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
 @keyframes slide-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -63,29 +68,34 @@ body {
   }
 }
 
-@keyframes pop {
-  0% {
-    transform: scale(0.86);
-    opacity: 0;
+@keyframes ticker {
+  from {
+    transform: translateX(0);
   }
-  70% {
-    transform: scale(1.04);
+  to {
+    transform: translateX(-50%);
   }
+}
+
+@keyframes pulse-line {
+  0%,
   100% {
-    transform: scale(1);
     opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
   }
 }
 
 .animate-fade-in {
-  animation: fade-in 0.45s ease-out both;
-}
-.animate-fade-in-delay {
-  animation: fade-in-delay 0.7s ease-out both;
+  animation: fade-in 0.4s ease-out both;
 }
 .animate-slide-up {
-  animation: slide-up 0.4s ease-out both;
+  animation: slide-up 0.35s ease-out both;
 }
-.animate-pop {
-  animation: pop 0.5s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+.animate-ticker {
+  animation: ticker 28s linear infinite;
+}
+.animate-pulse-line {
+  animation: pulse-line 2.2s ease-in-out infinite;
 }

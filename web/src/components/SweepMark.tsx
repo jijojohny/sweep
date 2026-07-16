@@ -7,27 +7,24 @@ export function SweepMark({ className = "" }: { className?: string }) {
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden
     >
-      <rect width="64" height="64" rx="14" fill="#1F6B3A" />
+      <rect width="64" height="64" fill="#6E54FF" />
       <path
         d="M18 42c6 2 10 1 14-3l16-16-6-6-16 16c-4 4-5 8-3 14z"
-        fill="#C6E53A"
+        fill="#FFFFFF"
       />
-      <path
-        d="M42 20l6 6 4-4-6-6-4 4z"
-        fill="#EEF3EC"
-      />
+      <path d="M42 20l6 6 4-4-6-6-4 4z" fill="#0A0A0A" />
       <path
         d="M14 48h22"
-        stroke="#C6E53A"
+        stroke="#FFFFFF"
         strokeWidth="3"
-        strokeLinecap="round"
+        strokeLinecap="square"
       />
       <path
         d="M16 52h10M28 52h6"
-        stroke="#EEF3EC"
+        stroke="#0A0A0A"
         strokeWidth="2"
-        strokeLinecap="round"
-        opacity="0.7"
+        strokeLinecap="square"
+        opacity="0.5"
       />
     </svg>
   );
