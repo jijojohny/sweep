@@ -26,7 +26,7 @@ type Discovered = {
   decimals: number;
 };
 
-export function useDustTokens() {
+export function useDustTokens(thresholdWhole = 1) {
   const { address, isConnected } = useAccount();
   const publicClient = usePublicClient();
   const [discovered, setDiscovered] = useState<Discovered[]>([]);
@@ -46,9 +46,15 @@ export function useDustTokens() {
       const data = (await res.json()) as {
         tokens?: Discovered[];
         error?: string;
+        warning?: string;
+        source?: string;
       };
-      if (data.error && (!data.tokens || data.tokens.length === 0)) {
+      if (data.warning) {
+        setScanError(data.warning);
+      } else if (data.error && (!data.tokens || data.tokens.length === 0)) {
         setScanError(data.error);
+      } else {
+        setScanError(null);
       }
       setDiscovered(data.tokens || []);
     } catch (e) {
@@ -149,12 +155,12 @@ export function useDustTokens() {
           symbol: t.symbol,
           decimals: t.decimals,
           balance: bal,
-          dust: isLikelyDust(bal, t.decimals),
+          dust: isLikelyDust(bal, t.decimals, thresholdWhole),
         };
       })
       .filter((t) => t.balance > 0n)
       .sort((a, b) => Number(b.dust) - Number(a.dust));
-  }, [merged, balances]);
+  }, [merged, balances, thresholdWhole]);
 
   return {
     tokens,

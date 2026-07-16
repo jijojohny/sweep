@@ -44,6 +44,18 @@ export const monSweepAbi = [
     stateMutability: "nonpayable",
   },
   {
+    type: "function",
+    name: "sweepTo",
+    inputs: [
+      { name: "tokens", type: "address[]", internalType: "address[]" },
+      { name: "to", type: "address", internalType: "address" },
+    ],
+    outputs: [
+      { name: "succeeded", type: "uint256", internalType: "uint256" },
+    ],
+    stateMutability: "nonpayable",
+  },
+  {
     type: "event",
     name: "TokenSwept",
     inputs: [

@@ -8,7 +8,7 @@ import {
   useReadContract,
 } from "wagmi";
 import { erc20Abi, monSweepAbi } from "@/lib/abis";
-import { MON_SWEEP_ADDRESS } from "@/lib/constants";
+import { BURN_SINK, MON_SWEEP_ADDRESS } from "@/lib/constants";
 import type { Address } from "viem";
 import type { DustToken } from "@/hooks/useDustTokens";
 
@@ -46,8 +46,15 @@ export function useSweepFlow(onDone?: () => void) {
     query: { enabled: deployed && !!address },
   });
 
+  const { data: defaultSink } = useReadContract({
+    address: MON_SWEEP_ADDRESS,
+    abi: monSweepAbi,
+    functionName: "sink",
+    query: { enabled: deployed },
+  });
+
   const runSweep = useCallback(
-    async (tokens: DustToken[]) => {
+    async (tokens: DustToken[], sinkOverride?: Address) => {
       setError(null);
       setTxHash(undefined);
 
@@ -91,17 +98,24 @@ export function useSweepFlow(onDone?: () => void) {
         }
 
         setPhase("sweeping");
+        const tokenAddrs = tokens.map((t) => t.address as Address);
+        const to =
+          sinkOverride ||
+          (defaultSink as Address | undefined) ||
+          BURN_SINK;
+
         const hash = await writeContractAsync({
           address: MON_SWEEP_ADDRESS,
           abi: monSweepAbi,
-          functionName: "sweep",
-          args: [tokens.map((t) => t.address as Address)],
+          functionName: "sweepTo",
+          args: [tokenAddrs, to],
         });
+
         const sweepReceipt = await publicClient.waitForTransactionReceipt({
           hash,
         });
         if (sweepReceipt.status !== "success") {
-          throw new Error("sweep() reverted on-chain");
+          throw new Error("sweepTo() reverted on-chain");
         }
 
         setTxHash(hash);
@@ -121,6 +135,7 @@ export function useSweepFlow(onDone?: () => void) {
       refetchCounter,
       refetchUser,
       onDone,
+      defaultSink,
     ],
   );
 
@@ -138,6 +153,7 @@ export function useSweepFlow(onDone?: () => void) {
     progress,
     txHash,
     error,
+    defaultSink: (defaultSink as Address | undefined) || BURN_SINK,
     totalSwept: totalSwept as bigint | undefined,
     userSwept: userSwept as bigint | undefined,
     refetchProof: async () => {

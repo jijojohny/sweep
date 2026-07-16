@@ -47,11 +47,14 @@ Open [http://localhost:3000](http://localhost:3000).
 | `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` | WalletConnect Cloud project id |
 | `MONADSCAN_API_KEY` | Optional Monadscan API key for tokentx discovery |
 
-## Demo integrity
+## Features
 
-- Sweep only succeeds after a real `sweep()` receipt.
-- UI refreshes balances and reads `totalTokensSwept` / `sweptByUser` from chain.
-- Empty state: **Your wallet is spotless ✨**
+- **Batch dust sweep** — `sweep` / `sweepTo` with try/catch isolation
+- **Custom sink** — burn address or any destination per batch
+- **Dust threshold** — tune what auto-selects as junk
+- **Batch revoke** — select many approvals and clear them
+- **Activity** — on-chain `BatchSwept` history for your wallet
+- **Demo integrity** — success only after confirmed receipts + counter refresh
 
 ## License
 

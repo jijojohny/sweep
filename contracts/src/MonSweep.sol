@@ -6,14 +6,14 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 
 /// @title MonSweep — batch dust sweeper for Monad
 /// @notice Pulls approved ERC-20 dust from the caller and forwards each balance to a sink.
-///         One `sweep` tx can clear many tokens. Emits events and increments an on-chain counter.
+///         One `sweep` / `sweepTo` tx can clear many tokens. Emits events and increments counters.
 contract MonSweep {
     using SafeERC20 for IERC20;
 
     /// @dev Default burn / dead address used when sink is not overridden at deploy.
     address public constant DEFAULT_SINK = 0x000000000000000000000000000000000000dEaD;
 
-    /// @notice Destination for swept tokens (immutable).
+    /// @notice Default destination for swept tokens (immutable).
     address public immutable sink;
 
     /// @notice Running count of successful token sweeps across all users.
@@ -40,15 +40,27 @@ contract MonSweep {
         sink = resolved;
     }
 
-    /// @notice Sweep the caller's full balance of each listed ERC-20 to `sink`.
-    /// @dev Requires prior `approve(this, amount)` (or max) on each token.
-    ///      Skips zero balances and isolates failures so one bad token cannot brick the batch.
+    /// @notice Sweep the caller's full balance of each listed ERC-20 to the default `sink`.
     function sweep(address[] calldata tokens) external returns (uint256 succeeded) {
+        return _sweep(msg.sender, tokens, sink);
+    }
+
+    /// @notice Sweep to a custom destination for this batch (`to == address(0)` → default sink).
+    function sweepTo(address[] calldata tokens, address to)
+        external
+        returns (uint256 succeeded)
+    {
+        address dest = to == address(0) ? sink : to;
+        if (dest == address(0)) revert ZeroSink();
+        return _sweep(msg.sender, tokens, dest);
+    }
+
+    function _sweep(address user, address[] calldata tokens, address to)
+        internal
+        returns (uint256 succeeded)
+    {
         uint256 len = tokens.length;
         if (len == 0) revert EmptyTokenList();
-
-        address user = msg.sender;
-        address to = sink;
 
         for (uint256 i = 0; i < len; ) {
             address token = tokens[i];

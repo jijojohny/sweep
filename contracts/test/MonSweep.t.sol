@@ -123,4 +123,27 @@ contract MonSweepTest is Test {
         vm.prank(user);
         sweeper.sweep(tokens);
     }
+
+    function test_SweepToCustomSink() public {
+        address treasury = makeAddr("treasury");
+        address[] memory tokens = new address[](1);
+        tokens[0] = address(a);
+
+        vm.prank(user);
+        uint256 succeeded = sweeper.sweepTo(tokens, treasury);
+
+        assertEq(succeeded, 1);
+        assertEq(a.balanceOf(treasury), 100e18);
+        assertEq(a.balanceOf(sink), 0);
+    }
+
+    function test_SweepToZeroUsesDefaultSink() public {
+        address[] memory tokens = new address[](1);
+        tokens[0] = address(a);
+
+        vm.prank(user);
+        sweeper.sweepTo(tokens, address(0));
+
+        assertEq(a.balanceOf(sink), 100e18);
+    }
 }

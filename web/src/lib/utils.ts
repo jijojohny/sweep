@@ -21,10 +21,18 @@ export function formatTokenAmount(raw: bigint, decimals: number) {
   return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 
-export function isLikelyDust(raw: bigint, decimals: number) {
-  // Pre-select if balance < 1 whole token
-  const one = 10n ** BigInt(decimals);
-  return raw > 0n && raw < one;
+/** Pre-select when balance is below `thresholdWhole` whole tokens (default 1). */
+export function isLikelyDust(
+  raw: bigint,
+  decimals: number,
+  thresholdWhole = 1,
+) {
+  if (raw === 0n || thresholdWhole <= 0) return false;
+  const threshold =
+    BigInt(Math.floor(thresholdWhole * 1e6)) *
+    10n ** BigInt(decimals) /
+    1_000_000n;
+  return raw < threshold;
 }
 
 export function isUnlimited(amount: bigint) {

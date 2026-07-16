@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
-import { isAddress, getAddress } from "viem";
+import { isAddress, getAddress, type Address } from "viem";
 import {
   Check,
+  History,
   Loader2,
   RefreshCw,
   ShieldOff,
@@ -16,30 +17,37 @@ import { useDustTokens } from "@/hooks/useDustTokens";
 import { useApprovals } from "@/hooks/useApprovals";
 import { useSweepFlow } from "@/hooks/useSweepFlow";
 import { useRevokeFlow } from "@/hooks/useRevokeFlow";
+import { useSweepActivity } from "@/hooks/useSweepActivity";
+import { formatTokenAmount, shortAddr, cn } from "@/lib/utils";
 import {
-  formatTokenAmount,
-  shortAddr,
-  cn,
-} from "@/lib/utils";
-import {
+  BURN_SINK,
   EXPLORER_TX,
   MON_SWEEP_ADDRESS,
 } from "@/lib/constants";
 
-type Tab = "dust" | "approvals";
+type Tab = "dust" | "approvals" | "activity";
+type SinkMode = "burn" | "custom";
 
 export function SweepApp() {
   const { isConnected, address } = useAccount();
   const [tab, setTab] = useState<Tab>("dust");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [revokeSelected, setRevokeSelected] = useState<Set<string>>(
+    new Set(),
+  );
   const [manualInput, setManualInput] = useState("");
   const [booted, setBooted] = useState(false);
+  const [dustThreshold, setDustThreshold] = useState(1);
+  const [sinkMode, setSinkMode] = useState<SinkMode>("burn");
+  const [customSink, setCustomSink] = useState("");
 
-  const dust = useDustTokens();
+  const dust = useDustTokens(dustThreshold);
   const approvals = useApprovals();
+  const activity = useSweepActivity();
 
   const sweep = useSweepFlow(() => {
     dust.refresh();
+    activity.refresh();
   });
   const revoke = useRevokeFlow(() => {
     approvals.refresh();
@@ -49,7 +57,6 @@ export function SweepApp() {
     setBooted(true);
   }, []);
 
-  // Pre-select dust-like balances when token list changes
   useEffect(() => {
     const next = new Set<string>();
     for (const t of dust.tokens) {
@@ -60,18 +67,32 @@ export function SweepApp() {
 
   const selectedTokens = useMemo(
     () =>
-      dust.tokens.filter((t) =>
-        selected.has(t.address.toLowerCase()),
-      ),
+      dust.tokens.filter((t) => selected.has(t.address.toLowerCase())),
     [dust.tokens, selected],
   );
+
+  const selectedApprovals = useMemo(
+    () =>
+      approvals.approvals.filter((r) =>
+        revokeSelected.has(`${r.token}:${r.spender}`.toLowerCase()),
+      ),
+    [approvals.approvals, revokeSelected],
+  );
+
+  const resolvedSink: Address = useMemo(() => {
+    if (sinkMode === "custom" && isAddress(customSink)) {
+      return getAddress(customSink);
+    }
+    return (sweep.defaultSink as Address) || BURN_SINK;
+  }, [sinkMode, customSink, sweep.defaultSink]);
 
   const allClean =
     isConnected &&
     !dust.scanning &&
     !approvals.scanning &&
     dust.tokens.length === 0 &&
-    approvals.approvals.length === 0;
+    approvals.approvals.length === 0 &&
+    !dust.scanError;
 
   const toggle = (addr: string) => {
     setSelected((prev) => {
@@ -83,11 +104,31 @@ export function SweepApp() {
     });
   };
 
+  const toggleRevoke = (token: string, spender: string) => {
+    const key = `${token}:${spender}`.toLowerCase();
+    setRevokeSelected((prev) => {
+      const n = new Set(prev);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
+  };
+
   const selectAll = () => {
     setSelected(new Set(dust.tokens.map((t) => t.address.toLowerCase())));
   };
-
   const clearSel = () => setSelected(new Set());
+
+  const selectAllRevoke = () => {
+    setRevokeSelected(
+      new Set(
+        approvals.approvals.map(
+          (r) => `${r.token}:${r.spender}`.toLowerCase(),
+        ),
+      ),
+    );
+  };
+  const clearRevoke = () => setRevokeSelected(new Set());
 
   const addManual = async () => {
     if (!isAddress(manualInput)) return;
@@ -164,11 +205,12 @@ export function SweepApp() {
               Connect to scan dust and stale approvals
             </p>
             <p className="max-w-xs text-sm text-[var(--mute)]">
-              One batch sweep. Real on-chain counter. No fake toasts.
+              Batch sweep to burn or a custom sink. Revoke many approvals.
+              On-chain activity, not fake toasts.
             </p>
             <ConnectButton />
           </section>
-        ) : allClean ? (
+        ) : allClean && tab !== "activity" ? (
           <section className="flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center animate-fade-in">
             <Sparkles className="h-10 w-10 text-[var(--leaf)]" />
             <p className="font-display text-2xl font-bold">
@@ -177,16 +219,25 @@ export function SweepApp() {
             <p className="text-sm text-[var(--mute)]">
               No dust balances or active approvals found.
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                dust.refresh();
-                approvals.refresh();
-              }}
-              className="mt-2 inline-flex items-center gap-2 text-sm text-[var(--leaf)] underline-offset-4 hover:underline"
-            >
-              <RefreshCw className="h-3.5 w-3.5" /> Rescan
-            </button>
+            <div className="mt-2 flex gap-3 text-sm">
+              <button
+                type="button"
+                onClick={() => {
+                  dust.refresh();
+                  approvals.refresh();
+                }}
+                className="inline-flex items-center gap-2 text-[var(--leaf)] underline-offset-4 hover:underline"
+              >
+                <RefreshCw className="h-3.5 w-3.5" /> Rescan
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("activity")}
+                className="inline-flex items-center gap-2 text-[var(--mute)] underline-offset-4 hover:underline"
+              >
+                <History className="h-3.5 w-3.5" /> Activity
+              </button>
+            </div>
           </section>
         ) : (
           <>
@@ -195,6 +246,7 @@ export function SweepApp() {
                 [
                   ["dust", "Dust"],
                   ["approvals", "Approvals"],
+                  ["activity", "Activity"],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -220,17 +272,41 @@ export function SweepApp() {
                         {approvals.approvals.length}
                       </span>
                     )}
+                  {id === "activity" && activity.items.length > 0 && (
+                    <span className="ml-1.5 opacity-70">
+                      {activity.items.length}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
 
-            {tab === "dust" ? (
+            {tab === "dust" && (
               <section className="flex flex-1 flex-col animate-slide-up">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm text-[var(--mute)]">
-                    Select junk → approve each → one{" "}
-                    <code className="font-mono text-xs">sweep()</code>
-                  </p>
+                <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <p className="text-sm text-[var(--mute)]">
+                      Select junk → approve each → one{" "}
+                      <code className="font-mono text-xs">sweepTo()</code>
+                    </p>
+                    <label className="mt-2 flex items-center gap-2 text-xs text-[var(--mute)]">
+                      Dust under
+                      <input
+                        type="range"
+                        min={0.01}
+                        max={10}
+                        step={0.01}
+                        value={dustThreshold}
+                        onChange={(e) =>
+                          setDustThreshold(Number(e.target.value))
+                        }
+                        className="w-28 accent-[var(--leaf)]"
+                      />
+                      <span className="font-mono text-[var(--ink)]">
+                        {dustThreshold} token
+                      </span>
+                    </label>
+                  </div>
                   <div className="flex gap-2 text-xs">
                     <button
                       type="button"
@@ -267,9 +343,9 @@ export function SweepApp() {
                   </p>
                 )}
 
-                <ul className="mb-4 max-h-[42vh] space-y-1 overflow-y-auto rounded-xl border border-[var(--mist)] bg-white/60 p-2 backdrop-blur-sm">
+                <ul className="mb-4 max-h-[36vh] space-y-1 overflow-y-auto rounded-xl border border-[var(--mist)] bg-white/60 p-2 backdrop-blur-sm">
                   {dust.scanning && dust.tokens.length === 0 && (
-                    <li className="flex items-center gap-2 px-3 py-8 justify-center text-sm text-[var(--mute)]">
+                    <li className="flex items-center justify-center gap-2 px-3 py-8 text-sm text-[var(--mute)]">
                       <Loader2 className="h-4 w-4 animate-spin" /> Scanning
                       wallet…
                     </li>
@@ -326,7 +402,7 @@ export function SweepApp() {
                   })}
                 </ul>
 
-                <div className="mb-4 flex gap-2">
+                <div className="mb-3 flex gap-2">
                   <input
                     value={manualInput}
                     onChange={(e) => setManualInput(e.target.value)}
@@ -336,10 +412,50 @@ export function SweepApp() {
                   <button
                     type="button"
                     onClick={() => void addManual()}
-                    className="rounded-lg bg-[var(--mist)] px-3 py-2 text-sm font-medium hover:bg-[var(--leaf)] hover:text-white transition-colors"
+                    className="rounded-lg bg-[var(--mist)] px-3 py-2 text-sm font-medium transition-colors hover:bg-[var(--leaf)] hover:text-white"
                   >
                     Add
                   </button>
+                </div>
+
+                <div className="mb-4 rounded-xl border border-[var(--mist)] bg-white/50 p-3">
+                  <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--mute)]">
+                    Destination
+                  </p>
+                  <div className="mb-2 flex gap-2">
+                    {(
+                      [
+                        ["burn", "Burn / dead"],
+                        ["custom", "Custom sink"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setSinkMode(id)}
+                        className={cn(
+                          "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
+                          sinkMode === id
+                            ? "bg-[var(--leaf)] text-[var(--broom)]"
+                            : "bg-[var(--mist)] text-[var(--mute)] hover:text-[var(--ink)]",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {sinkMode === "burn" ? (
+                    <p className="font-mono text-[11px] text-[var(--mute)]">
+                      {shortAddr(resolvedSink, 10, 8)}
+                    </p>
+                  ) : (
+                    <input
+                      value={customSink}
+                      onChange={(e) => setCustomSink(e.target.value)}
+                      placeholder="0x… treasury or burn address"
+                      className="w-full rounded-lg border border-[var(--mist)] bg-white px-3 py-2 font-mono text-xs outline-none ring-[var(--leaf)] focus:ring-2"
+                    />
+                  )}
                 </div>
 
                 <div className="mt-auto space-y-2 border-t border-[var(--mist)] pt-4">
@@ -349,7 +465,7 @@ export function SweepApp() {
                       <Loader2 className="h-4 w-4 animate-spin" />
                       {sweep.phase === "approving"
                         ? `Approving ${sweep.progress.done}/${sweep.progress.total}…`
-                        : "Sending sweep()…"}
+                        : "Sending sweepTo()…"}
                     </p>
                   )}
                   {sweep.phase === "success" && sweep.txHash && (
@@ -370,6 +486,7 @@ export function SweepApp() {
                           sweep.reset();
                           dust.refresh();
                           void sweep.refetchProof();
+                          activity.refresh();
                         }}
                         className="text-[var(--mute)] underline"
                       >
@@ -387,9 +504,12 @@ export function SweepApp() {
                     disabled={
                       selectedTokens.length === 0 ||
                       sweep.phase === "approving" ||
-                      sweep.phase === "sweeping"
+                      sweep.phase === "sweeping" ||
+                      (sinkMode === "custom" && !isAddress(customSink))
                     }
-                    onClick={() => void sweep.runSweep(selectedTokens)}
+                    onClick={() =>
+                      void sweep.runSweep(selectedTokens, resolvedSink)
+                    }
                     className="group flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--leaf)] px-4 py-3.5 font-display text-base font-bold text-[var(--broom)] transition enabled:hover:brightness-110 enabled:active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <SweepMark className="h-6 w-6 transition group-hover:-rotate-6" />
@@ -398,24 +518,42 @@ export function SweepApp() {
                   </button>
                 </div>
               </section>
-            ) : (
+            )}
+
+            {tab === "approvals" && (
               <section className="flex flex-1 flex-col animate-slide-up">
-                <div className="mb-3 flex items-center justify-between">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm text-[var(--mute)]">
-                    Revoke risky or stale allowances
+                    Select risky allowances → revoke in a batch
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => approvals.refresh()}
-                    className="text-[var(--mute)] hover:text-[var(--ink)]"
-                  >
-                    <RefreshCw
-                      className={cn(
-                        "h-3.5 w-3.5",
-                        approvals.scanning && "animate-spin",
-                      )}
-                    />
-                  </button>
+                  <div className="flex gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={selectAllRevoke}
+                      className="text-[var(--leaf)] hover:underline"
+                    >
+                      Select all
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearRevoke}
+                      className="text-[var(--mute)] hover:underline"
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => approvals.refresh()}
+                      className="text-[var(--mute)] hover:text-[var(--ink)]"
+                    >
+                      <RefreshCw
+                        className={cn(
+                          "h-3.5 w-3.5",
+                          approvals.scanning && "animate-spin",
+                        )}
+                      />
+                    </button>
+                  </div>
                 </div>
 
                 {approvals.scanError && (
@@ -424,7 +562,7 @@ export function SweepApp() {
                   </p>
                 )}
 
-                <ul className="mb-4 max-h-[50vh] space-y-1 overflow-y-auto rounded-xl border border-[var(--mist)] bg-white/60 p-2">
+                <ul className="mb-4 max-h-[46vh] space-y-1 overflow-y-auto rounded-xl border border-[var(--mist)] bg-white/60 p-2">
                   {approvals.scanning &&
                     approvals.approvals.length === 0 && (
                       <li className="flex items-center justify-center gap-2 px-3 py-8 text-sm text-[var(--mute)]">
@@ -438,50 +576,89 @@ export function SweepApp() {
                         No active approvals in the recent window.
                       </li>
                     )}
-                  {approvals.approvals.map((row) => (
-                    <li
-                      key={`${row.token}-${row.spender}`}
-                      className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-[var(--mist)]/60"
-                    >
-                      <ShieldOff
-                        className={cn(
-                          "h-4 w-4 shrink-0",
-                          row.unlimited
-                            ? "text-[var(--danger)]"
-                            : "text-[var(--mute)]",
-                        )}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline gap-2">
-                          <span className="font-medium">{row.symbol}</span>
-                          {row.unlimited && (
-                            <span className="rounded bg-[var(--danger)]/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--danger)]">
-                              unlimited
-                            </span>
+                  {approvals.approvals.map((row) => {
+                    const key =
+                      `${row.token}:${row.spender}`.toLowerCase();
+                    const on = revokeSelected.has(key);
+                    return (
+                      <li key={key}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            toggleRevoke(row.token, row.spender)
+                          }
+                          className={cn(
+                            "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors",
+                            on
+                              ? "bg-[var(--broom)]/30"
+                              : "hover:bg-[var(--mist)]/60",
                           )}
-                        </div>
-                        <p className="truncate font-mono text-[11px] text-[var(--mute)]">
-                          spender {shortAddr(row.spender)}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={revoke.busy}
-                        onClick={() => void revoke.revokeOne(row)}
-                        className="shrink-0 rounded-lg border border-[var(--mist)] bg-white px-3 py-1.5 text-xs font-medium transition hover:border-[var(--danger)] hover:text-[var(--danger)] disabled:opacity-50"
-                      >
-                        Revoke
-                      </button>
-                    </li>
-                  ))}
+                        >
+                          <span
+                            className={cn(
+                              "flex h-5 w-5 shrink-0 items-center justify-center rounded border-2",
+                              on
+                                ? "border-[var(--leaf)] bg-[var(--leaf)] text-white"
+                                : "border-[var(--mist)]",
+                            )}
+                          >
+                            {on && <Check className="h-3 w-3" />}
+                          </span>
+                          <ShieldOff
+                            className={cn(
+                              "h-4 w-4 shrink-0",
+                              row.unlimited
+                                ? "text-[var(--danger)]"
+                                : "text-[var(--mute)]",
+                            )}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline gap-2">
+                              <span className="font-medium">
+                                {row.symbol}
+                              </span>
+                              {row.unlimited && (
+                                <span className="rounded bg-[var(--danger)]/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--danger)]">
+                                  unlimited
+                                </span>
+                              )}
+                            </div>
+                            <p className="truncate font-mono text-[11px] text-[var(--mute)]">
+                              spender {shortAddr(row.spender)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={revoke.busy}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void revoke.revokeOne(row);
+                            }}
+                            className="shrink-0 rounded-lg border border-[var(--mist)] bg-white px-3 py-1.5 text-xs font-medium transition hover:border-[var(--danger)] hover:text-[var(--danger)] disabled:opacity-50"
+                          >
+                            Revoke
+                          </button>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
 
                 {revoke.error && (
-                  <p className="text-sm text-[var(--danger)]">{revoke.error}</p>
+                  <p className="mb-2 text-sm text-[var(--danger)]">
+                    {revoke.error}
+                  </p>
                 )}
-                {revoke.isSuccess && revoke.txHash && (
-                  <p className="text-sm text-[var(--leaf)]">
-                    Revoked {revoke.lastToken}.{" "}
+                {revoke.busy && (
+                  <p className="mb-2 flex items-center gap-2 text-sm text-[var(--mute)]">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Revoking {revoke.progress.done}/{revoke.progress.total}
+                    {revoke.lastToken ? ` · ${revoke.lastToken}` : ""}
+                  </p>
+                )}
+                {revoke.isSuccess && revoke.txHash && !revoke.busy && (
+                  <p className="mb-2 text-sm text-[var(--leaf)]">
+                    Revoke confirmed.{" "}
                     <a
                       href={`${EXPLORER_TX}${revoke.txHash}`}
                       target="_blank"
@@ -492,13 +669,101 @@ export function SweepApp() {
                     </a>
                   </p>
                 )}
+
+                <button
+                  type="button"
+                  disabled={
+                    selectedApprovals.length === 0 || revoke.busy
+                  }
+                  onClick={() =>
+                    void revoke.revokeMany(selectedApprovals)
+                  }
+                  className="mt-auto flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--ink)] px-4 py-3.5 font-display text-base font-bold text-[var(--broom)] transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ShieldOff className="h-5 w-5" />
+                  Revoke {selectedApprovals.length || ""} selected
+                </button>
+              </section>
+            )}
+
+            {tab === "activity" && (
+              <section className="flex flex-1 flex-col animate-slide-up">
+                <div className="mb-3 flex items-center justify-between">
+                  <p className="text-sm text-[var(--mute)]">
+                    On-chain{" "}
+                    <code className="font-mono text-xs">BatchSwept</code>{" "}
+                    events for your wallet
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => activity.refresh()}
+                    className="text-[var(--mute)] hover:text-[var(--ink)]"
+                  >
+                    <RefreshCw
+                      className={cn(
+                        "h-3.5 w-3.5",
+                        activity.loading && "animate-spin",
+                      )}
+                    />
+                  </button>
+                </div>
+
+                {!activity.deployed && (
+                  <p className="text-sm text-[var(--danger)]">
+                    Set NEXT_PUBLIC_MON_SWEEP_ADDRESS to load activity.
+                  </p>
+                )}
+
+                {activity.error && (
+                  <p className="mb-2 text-xs text-[var(--danger)]">
+                    {activity.error}
+                  </p>
+                )}
+
+                <ul className="space-y-1 rounded-xl border border-[var(--mist)] bg-white/60 p-2">
+                  {activity.loading && activity.items.length === 0 && (
+                    <li className="flex items-center justify-center gap-2 px-3 py-8 text-sm text-[var(--mute)]">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+                    </li>
+                  )}
+                  {!activity.loading && activity.items.length === 0 && (
+                    <li className="px-3 py-10 text-center text-sm text-[var(--mute)]">
+                      No sweeps yet — your first batch will show up here.
+                    </li>
+                  )}
+                  {activity.items.map((item) => (
+                    <li
+                      key={item.txHash}
+                      className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-[var(--mist)]/50"
+                    >
+                      <History className="h-4 w-4 shrink-0 text-[var(--leaf)]" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium">
+                          Swept {item.succeeded.toString()} /{" "}
+                          {item.attempted.toString()} tokens
+                        </p>
+                        <p className="font-mono text-[11px] text-[var(--mute)]">
+                          block {item.blockNumber.toString()}
+                        </p>
+                      </div>
+                      <a
+                        href={`${EXPLORER_TX}${item.txHash}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-[var(--leaf)] underline underline-offset-2"
+                      >
+                        Tx
+                      </a>
+                    </li>
+                  ))}
+                </ul>
               </section>
             )}
           </>
         )}
 
         <footer className="mt-8 text-center text-[11px] text-[var(--mute)]">
-          Batch dust → sink · approve(0) revokes · verified via{" "}
+          Batch dust → sink · batch revoke · verified via{" "}
           <code className="font-mono">totalTokensSwept</code>
         </footer>
       </div>
