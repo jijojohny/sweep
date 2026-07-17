@@ -50,16 +50,25 @@ Open [http://localhost:3000](http://localhost:3000).
 ## Features
 
 - **Batch dust sweep** — `sweep` / `sweepTo` / `sweepAmounts` with try/catch isolation
+- **Skip already-approved** — reuses existing MonSweep allowances when possible
 - **Custom sink** — burn address or any destination per batch
-- **Dust threshold + dust-only filter** — tune and filter junk
+- **Dust threshold + dust-only filter** — tune and filter junk (saved in localStorage)
 - **Gas preview** — estimate approve count + sweep gas before signing
+- **Approve → Sweep → Proof stepper** — live progress during cleanup
 - **Network guard** — one-click switch to Monad Testnet
 - **Share proof** — copyable on-chain cleanup receipt after sweep
-- **Batch revoke** — select many approvals and clear them
-- **Activity** — on-chain `BatchSwept` history for your wallet
+- **Wallet health score** — A–F grade from dust + unlimited approvals
+- **Batch revoke** — select many / unlimited-only filter + CSV export
+- **CSV export** — download dust and approval inventories
+- **Activity** — `BatchSwept` + per-token `TokenSwept` details
 - **Leaderboard** — top cleaners by `sweptByUser`
 - **Rescue** — owner can recover tokens accidentally sent to MonSweep
 - **Demo integrity** — success only after confirmed receipts + counter refresh
+- **Confirm before sweep** — review tokens, sink, signature count, and gas
+- **MON gas warning** — shows native balance and warns if too low
+- **Help panel** — plain-language how Sweep works
+- **Copy / explorer links** — on each dust token row
+- **Clearer errors** — friendly message if you reject a wallet prompt
 
 ## License
 

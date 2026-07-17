@@ -23,6 +23,13 @@
 # misc
 .DS_Store
 *.pem
+*.key
+*.pk
+*.secret
+*.mnemonic
+mnemonic.txt
+private_key*
+private-key*
 
 # debug
 npm-debug.log*
@@ -34,6 +41,9 @@ yarn-error.log*
 .env
 .env.*
 !.env.example
+!.env.*.example
+.envrc
+.direnv/
 
 # vercel
 .vercel

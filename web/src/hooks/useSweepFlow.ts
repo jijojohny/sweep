@@ -27,6 +27,8 @@ export function useSweepFlow(onDone?: () => void) {
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [txHash, setTxHash] = useState<`0x${string}` | undefined>();
   const [error, setError] = useState<string | null>(null);
+  const [skippedApproves, setSkippedApproves] = useState(0);
+  const [currentSymbol, setCurrentSymbol] = useState<string | null>(null);
 
   const deployed =
     MON_SWEEP_ADDRESS !== "0x0000000000000000000000000000000000000000";
@@ -57,6 +59,8 @@ export function useSweepFlow(onDone?: () => void) {
     async (tokens: DustToken[], sinkOverride?: Address) => {
       setError(null);
       setTxHash(undefined);
+      setSkippedApproves(0);
+      setCurrentSymbol(null);
 
       if (!deployed) {
         setPhase("error");
@@ -65,7 +69,7 @@ export function useSweepFlow(onDone?: () => void) {
         );
         return;
       }
-      if (!publicClient) {
+      if (!publicClient || !address) {
         setPhase("error");
         setError("RPC client not ready.");
         return;
@@ -79,9 +83,24 @@ export function useSweepFlow(onDone?: () => void) {
       try {
         setPhase("approving");
         setProgress({ done: 0, total: tokens.length });
+        let skipped = 0;
 
         for (let i = 0; i < tokens.length; i++) {
           const t = tokens[i];
+          setCurrentSymbol(t.symbol);
+          const allowance = await publicClient.readContract({
+            address: t.address,
+            abi: erc20Abi,
+            functionName: "allowance",
+            args: [address, MON_SWEEP_ADDRESS],
+          });
+
+          if (allowance >= t.balance) {
+            skipped += 1;
+            setProgress({ done: i + 1, total: tokens.length });
+            continue;
+          }
+
           const approveHash = await writeContractAsync({
             address: t.address,
             abi: erc20Abi,
@@ -96,8 +115,11 @@ export function useSweepFlow(onDone?: () => void) {
           }
           setProgress({ done: i + 1, total: tokens.length });
         }
+        setSkippedApproves(skipped);
+        setCurrentSymbol(null);
 
         setPhase("sweeping");
+        setCurrentSymbol("sweepTo");
         const tokenAddrs = tokens.map((t) => t.address as Address);
         const to =
           sinkOverride ||
@@ -119,18 +141,26 @@ export function useSweepFlow(onDone?: () => void) {
         }
 
         setTxHash(hash);
+        setCurrentSymbol(null);
         await refetchCounter();
         await refetchUser();
         setPhase("success");
         onDone?.();
       } catch (e) {
         setPhase("error");
-        setError(e instanceof Error ? e.message : "Sweep failed");
+        setCurrentSymbol(null);
+        const msg = e instanceof Error ? e.message : "Sweep failed";
+        if (/user rejected|denied|cancelled/i.test(msg)) {
+          setError("You rejected a wallet prompt. Nothing was swept — try again when ready.");
+        } else {
+          setError(msg);
+        }
       }
     },
     [
       deployed,
       publicClient,
+      address,
       writeContractAsync,
       refetchCounter,
       refetchUser,
@@ -144,6 +174,8 @@ export function useSweepFlow(onDone?: () => void) {
     setError(null);
     setTxHash(undefined);
     setProgress({ done: 0, total: 0 });
+    setSkippedApproves(0);
+    setCurrentSymbol(null);
   }, []);
 
   return {
@@ -153,6 +185,8 @@ export function useSweepFlow(onDone?: () => void) {
     progress,
     txHash,
     error,
+    skippedApproves,
+    currentSymbol,
     defaultSink: (defaultSink as Address | undefined) || BURN_SINK,
     totalSwept: totalSwept as bigint | undefined,
     userSwept: userSwept as bigint | undefined,

@@ -12,32 +12,54 @@ contracts/out/
 contracts/cache/
 *.tsbuildinfo
 
-# Foundry deploy artifacts (can contain signer metadata / tx details)
+# Foundry deploy artifacts (signer metadata / tx details)
 contracts/broadcast/
 
-# Environment & secrets — never commit
+# Foundry / Solidity extras
+coverage/
+lcov.info
+gas-report.txt
+
+# Environment & secrets — never commit real values
 .env
 .env.*
 !.env.example
+!.env.*.example
 web/.env.local
 web/.env.development.local
 web/.env.test.local
 web/.env.production.local
 
-# Keys & certs
+# direnv / local shell secrets
+.envrc
+.direnv/
+
+# Keys, certs, wallets
 *.pem
 *.key
 *.p12
 *.pfx
+*.pk
+*.secret
+*.mnemonic
+*.keystore
+mnemonic.txt
+mnemonic*
+private_key*
+private-key*
 id_rsa
 id_rsa.*
-*.secret
+keystore/
+secrets/
+.secrets/
+UTC--*
 
 # Logs & OS
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+.pnpm-debug.log*
 .DS_Store
 Thumbs.db
 
@@ -50,8 +72,10 @@ Thumbs.db
 
 # Vercel / deploy
 .vercel/
+web/.vercel/
 
 # Turbo
 .turbo/
 
+# Local brand notes (not for public repo)
 brand.md

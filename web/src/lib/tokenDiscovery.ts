@@ -274,11 +274,13 @@ export async function discoverTokens(address: Address) {
   let warning: string | undefined;
   if (tokens.length === 0) {
     warning =
-      "No tokens found — add DEMO_TOKEN_ADDRESSES in .env.local, paste an address below, or set ETHERSCAN_API_KEY.";
+      "No tokens found yet. Paste an ERC-20 address below, or mint demo dust.";
   } else if (indexer.error && pinned.length > 0) {
-    warning = `Indexer unavailable. Showing demo tokens from on-chain balances.`;
+    warning =
+      "Explorer list unavailable — showing your known demo tokens from on-chain balances. Paste more addresses anytime.";
   } else if (indexer.error && rpcTokens.length > 0) {
-    warning = `Indexer unavailable. Found tokens via on-chain Transfer logs.`;
+    warning =
+      "Explorer list unavailable — found tokens via recent on-chain transfers.";
   }
 
   return { tokens, source, warning };
