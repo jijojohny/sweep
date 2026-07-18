@@ -21,24 +21,36 @@ export function HelpPanel({ open, onClose }: Props) {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-[var(--leaf)] bg-[var(--paper)] animate-slide-up">
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-4 backdrop-blur-[2px] sm:items-center animate-fade-in"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="help-title"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-[var(--leaf)] bg-[var(--paper)] shadow-[0_24px_80px_rgba(10,10,10,0.18)] animate-slide-up"
+      >
         <div className="flex items-center justify-between border-b border-[var(--leaf)] px-4 py-3">
           <div className="flex items-center gap-2">
             <HelpCircle className="h-5 w-5 text-[var(--leaf)]" />
-            <h2 className="font-display text-lg font-bold">How Sweep works</h2>
+            <h2 id="help-title" className="font-display text-lg font-bold">
+              How Sweep works
+            </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-[var(--mute)] hover:text-[var(--ink)]"
+            className="p-1.5 text-[var(--mute)] transition-colors hover:bg-[var(--mist)] hover:text-[var(--ink)]"
             aria-label="Close help"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="space-y-4 p-4 text-sm text-[var(--mute)]">
+        <div className="space-y-5 p-5 text-sm leading-relaxed text-[var(--mute)]">
           <section>
             <h3 className="tech-label mb-1 text-[var(--leaf)]">1. Dust</h3>
             <p>

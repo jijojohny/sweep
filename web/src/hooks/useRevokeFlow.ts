@@ -5,6 +5,14 @@ import { useWriteContract, usePublicClient } from "wagmi";
 import { erc20Abi } from "@/lib/abis";
 import type { ApprovalRow } from "@/hooks/useApprovals";
 
+function friendlyRevokeError(e: unknown, fallback: string): string {
+  const msg = e instanceof Error ? e.message : fallback;
+  if (/user rejected|denied|cancelled/i.test(msg)) {
+    return "You rejected a wallet prompt. No allowances were changed.";
+  }
+  return msg;
+}
+
 export function useRevokeFlow(onDone?: () => void) {
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
@@ -39,7 +47,7 @@ export function useRevokeFlow(onDone?: () => void) {
         setProgress({ done: 1, total: 1 });
         onDone?.();
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Revoke failed");
+        setError(friendlyRevokeError(e, "Revoke failed"));
       } finally {
         setBusy(false);
       }
@@ -78,7 +86,7 @@ export function useRevokeFlow(onDone?: () => void) {
         setTxHash(last);
         onDone?.();
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Batch revoke failed");
+        setError(friendlyRevokeError(e, "Batch revoke failed"));
       } finally {
         setBusy(false);
       }

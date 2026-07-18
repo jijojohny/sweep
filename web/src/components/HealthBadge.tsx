@@ -72,7 +72,7 @@ export function SweepStepper({
   ] as const;
 
   const active =
-    phase === "approving"
+    phase === "approving" || phase === "signing"
       ? 0
       : phase === "sweeping"
         ? 1

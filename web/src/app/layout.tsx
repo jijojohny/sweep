@@ -37,7 +37,7 @@ export default function RootLayout({
       lang="en"
       className={`${syne.variable} ${dmSans.variable} ${plexMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full font-sans">
+      <body className="h-full overflow-hidden font-sans">
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { Check, Copy, Share2 } from "lucide-react";
-import { EXPLORER_TX, MON_SWEEP_ADDRESS, EXPLORER_ADDR } from "@/lib/constants";
 import { shortAddr } from "@/lib/utils";
+import { explorerTxUrl, explorerAddrUrl } from "@/lib/chains";
+import { useChainDeployment } from "@/hooks/useChainDeployment";
+import { getChain } from "@/lib/chains";
 
 type Props = {
   txHash?: `0x${string}`;
@@ -21,14 +23,16 @@ export function ShareProof({
   onDone,
 }: Props) {
   const [copied, setCopied] = useState(false);
+  const dep = useChainDeployment();
+  const chainName = getChain(dep.chainId)?.name || `chain ${dep.chainId}`;
 
   const proof = [
-    `SWEEP CLEANUP PROOF — MONAD TESTNET`,
+    `SWEEP CLEANUP PROOF — ${chainName.toUpperCase()}`,
     `BATCH: ${tokenCount} TOKEN${tokenCount === 1 ? "" : "S"}`,
     userSwept !== undefined ? `LIFETIME: ${userSwept.toString()}` : null,
     totalSwept !== undefined ? `GLOBAL: ${totalSwept.toString()}` : null,
-    txHash ? `TX: ${EXPLORER_TX}${txHash}` : null,
-    `CONTRACT: ${EXPLORER_ADDR}${MON_SWEEP_ADDRESS}`,
+    txHash ? `TX: ${explorerTxUrl(dep.chainId, txHash)}` : null,
+    `CONTRACT: ${explorerAddrUrl(dep.chainId, dep.monSweep)}`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -43,69 +47,43 @@ export function ShareProof({
     }
   };
 
-  const share = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: "Sweep cleanup proof", text: proof });
-        return;
-      } catch {
-        // fall through
-      }
-    }
-    await copy();
-  };
-
   return (
-    <div className="space-y-3 border border-[var(--leaf)] bg-[var(--mist)] p-4 animate-slide-up">
-      <div className="flex items-start gap-3">
-        <Check className="mt-0.5 h-5 w-5 shrink-0 text-[var(--leaf)]" strokeWidth={2} />
-        <div className="min-w-0 flex-1">
-          <p className="tech-label text-[var(--leaf)]">STATUS: CONFIRMED</p>
-          <p className="mt-1 font-display text-lg font-bold tracking-tight">
-            Sweep complete
-          </p>
-          <p className="text-sm text-[var(--mute)]">
-            {tokenCount} token{tokenCount === 1 ? "" : "s"} cleared · counter live
-          </p>
-          {txHash && (
-            <a
-              href={`${EXPLORER_TX}${txHash}`}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-1 inline-block font-mono text-xs text-[var(--leaf)] underline underline-offset-2"
-            >
-              {shortAddr(txHash, 10, 8)}
-            </a>
-          )}
-        </div>
+    <div className="space-y-3 border border-[var(--leaf)] bg-[var(--mist)] p-4 animate-fade-in">
+      <div className="flex items-center gap-2">
+        <Share2 className="h-4 w-4 text-[var(--leaf)]" />
+        <p className="tech-label text-[var(--leaf)]">CLEANUP_PROOF</p>
       </div>
-
-      <pre className="overflow-x-auto border border-[var(--leaf)] bg-[var(--paper)] px-3 py-2 font-mono text-[11px] leading-relaxed text-[var(--ink)]">
+      <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-[11px] text-[var(--ink)]">
         {proof}
       </pre>
-
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => void copy()}
-          className="tech-label inline-flex items-center gap-2 border border-[var(--leaf)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)] hover:bg-[var(--leaf)] hover:text-[var(--broom)]"
+          className="tech-label inline-flex items-center gap-2 border border-[var(--leaf)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)] hover:bg-[var(--leaf)] hover:text-white"
         >
-          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+          {copied ? (
+            <Check className="h-3.5 w-3.5" />
+          ) : (
+            <Copy className="h-3.5 w-3.5" />
+          )}
           {copied ? "COPIED" : "COPY PROOF"}
         </button>
-        <button
-          type="button"
-          onClick={() => void share()}
-          className="tech-label inline-flex items-center gap-2 border border-[var(--leaf)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)] hover:bg-[var(--leaf)] hover:text-[var(--broom)]"
-        >
-          <Share2 className="h-3.5 w-3.5" />
-          SHARE
-        </button>
+        {txHash && (
+          <a
+            href={explorerTxUrl(dep.chainId, txHash)}
+            target="_blank"
+            rel="noreferrer"
+            className="tech-label inline-flex items-center border border-[var(--leaf)] px-3 py-2 text-[var(--leaf)] underline-offset-2 hover:underline"
+          >
+            VIEW TX · {shortAddr(txHash, 6, 4)}
+          </a>
+        )}
         {onDone && (
           <button
             type="button"
             onClick={onDone}
-            className="tech-label ml-auto text-[var(--mute)] underline underline-offset-2"
+            className="tech-label ml-auto px-3 py-2 text-[var(--mute)] hover:text-[var(--ink)]"
           >
             DONE
           </button>

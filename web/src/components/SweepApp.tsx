@@ -1,14 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
-import { isAddress, getAddress, type Address } from "viem";
+import { isAddress, getAddress, parseUnits, type Address } from "viem";
 import {
   Check,
-  Copy,
   Download,
-  ExternalLink,
   HelpCircle,
   History,
   Loader2,
@@ -24,28 +22,28 @@ import { ShareProof } from "@/components/ShareProof";
 import { HealthBadge, SweepStepper } from "@/components/HealthBadge";
 import { ConfirmSweepModal } from "@/components/ConfirmSweepModal";
 import { HelpPanel } from "@/components/HelpPanel";
+import { RescuePanel } from "@/components/RescuePanel";
+import { LandingHero } from "@/components/LandingHero";
+import { DustTokenRow } from "@/components/DustTokenRow";
 import { useDustTokens } from "@/hooks/useDustTokens";
 import { useApprovals } from "@/hooks/useApprovals";
-import { useSweepFlow } from "@/hooks/useSweepFlow";
+import { useSweepFlow, type SweepMode } from "@/hooks/useSweepFlow";
 import { useRevokeFlow } from "@/hooks/useRevokeFlow";
 import { useSweepActivity } from "@/hooks/useSweepActivity";
 import { useLeaderboard } from "@/hooks/useLeaderboard";
 import { useSweepPreview } from "@/hooks/useSweepPreview";
 import { useSweepPrefs } from "@/hooks/useSweepPrefs";
 import { useMonBalance } from "@/hooks/useMonBalance";
+import { useChainDeployment } from "@/hooks/useChainDeployment";
 import {
   computeHealthScore,
   dustToCsv,
   approvalsToCsv,
   downloadCsv,
 } from "@/lib/health";
-import { formatTokenAmount, shortAddr, cn } from "@/lib/utils";
-import {
-  BURN_SINK,
-  EXPLORER_TX,
-  EXPLORER_ADDR,
-  MON_SWEEP_ADDRESS,
-} from "@/lib/constants";
+import { shortAddr, cn } from "@/lib/utils";
+import { BURN_SINK } from "@/lib/constants";
+import { explorerTxUrl, explorerAddrUrl, getChain } from "@/lib/chains";
 
 type Tab = "dust" | "approvals" | "activity" | "board";
 type SinkMode = "burn" | "custom";
@@ -58,10 +56,11 @@ const TABS = [
 ] as const;
 
 const TICKER =
-  "SWEEP DUST // REVOKE RISK // ON-CHAIN PROOF // MONAD TESTNET // BATCH SWEEPTO // SPOTLESS WALLET // ";
+  "SWEEP DUST // REVOKE RISK // ON-CHAIN PROOF // MULTI-CHAIN // BATCH SWEEP // SPOTLESS WALLET // ";
 
 export function SweepApp() {
   const { isConnected, address } = useAccount();
+  const dep = useChainDeployment();
   const [tab, setTab] = useState<Tab>("dust");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [revokeSelected, setRevokeSelected] = useState<Set<string>>(
@@ -74,12 +73,17 @@ export function SweepApp() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [copiedAddr, setCopiedAddr] = useState<string | null>(null);
+  /** Partial sweep amounts as human strings (empty = full balance). */
+  const [amountInputs, setAmountInputs] = useState<Record<string, string>>({});
+  const userTouchedSelection = useRef(false);
+  const prevWallet = useRef<string | undefined>(undefined);
   const { prefs, setPrefs, ready: prefsReady } = useSweepPrefs();
 
   const dustThreshold = prefs.dustThreshold;
   const dustOnly = prefs.dustOnly;
   const sinkMode = prefs.sinkMode;
   const customSink = prefs.customSink;
+  const sweepMode = prefs.sweepMode as SweepMode;
 
   const setDustThreshold = (v: number) =>
     setPrefs((p) => ({ ...p, dustThreshold: v }));
@@ -92,6 +96,8 @@ export function SweepApp() {
     setPrefs((p) => ({ ...p, sinkMode: v }));
   const setCustomSink = (v: string) =>
     setPrefs((p) => ({ ...p, customSink: v }));
+  const setSweepMode = (v: SweepMode) =>
+    setPrefs((p) => ({ ...p, sweepMode: v }));
 
   const dust = useDustTokens(dustThreshold);
   const approvals = useApprovals();
@@ -108,10 +114,29 @@ export function SweepApp() {
   });
 
   useEffect(() => {
-    setBooted(true);
+    queueMicrotask(() => setBooted(true));
   }, []);
 
   useEffect(() => {
+    if (address !== prevWallet.current) {
+      prevWallet.current = address;
+      userTouchedSelection.current = false;
+      setAmountInputs({});
+    }
+  }, [address]);
+
+  useEffect(() => {
+    const valid = new Set(
+      dust.tokens.map((t) => t.address.toLowerCase()),
+    );
+    if (userTouchedSelection.current) {
+      setSelected((prev) => {
+        const next = new Set<string>();
+        for (const k of prev) if (valid.has(k)) next.add(k);
+        return next;
+      });
+      return;
+    }
     const next = new Set<string>();
     for (const t of dust.tokens) {
       if (t.dust) next.add(t.address.toLowerCase());
@@ -163,14 +188,50 @@ export function SweepApp() {
     return (sweep.defaultSink as Address) || BURN_SINK;
   }, [sinkMode, customSink, sweep.defaultSink]);
 
+  const amountsByToken = useMemo(() => {
+    const map: Record<string, bigint> = {};
+    for (const t of selectedTokens) {
+      const key = t.address.toLowerCase();
+      const raw = amountInputs[key]?.trim();
+      if (!raw) continue;
+      try {
+        const parsed = parseUnits(raw, t.decimals);
+        if (parsed > 0n) map[key] = parsed;
+      } catch {
+        // ignore invalid partial input
+      }
+    }
+    return map;
+  }, [selectedTokens, amountInputs]);
+
+  const amountLabels = useMemo(() => {
+    const labels: Record<string, string> = {};
+    for (const [k, v] of Object.entries(amountInputs)) {
+      if (v.trim()) labels[k] = v.trim();
+    }
+    return labels;
+  }, [amountInputs]);
+
+  const effectiveMode: SweepMode =
+    sweepMode === "swap" && !sweep.swapReady
+      ? "burn"
+      : sweepMode === "permit2" && !sweep.permit2Ready
+        ? "burn"
+        : sweepMode;
+
   const preview = useSweepPreview(
     selectedTokens,
     resolvedSink,
     isConnected && tab === "dust" && selectedTokens.length > 0,
+    effectiveMode,
+    amountsByToken,
   );
 
   const mon = useMonBalance(
-    Math.max(2, (preview.needsApprove || 0) + 1),
+    Math.max(
+      2,
+      (preview.needsApprove || 0) + (effectiveMode === "permit2" ? 2 : 1),
+    ),
   );
 
   const allClean =
@@ -181,6 +242,7 @@ export function SweepApp() {
     approvals.approvals.length === 0;
 
   const toggle = (addr: string) => {
+    userTouchedSelection.current = true;
     setSelected((prev) => {
       const n = new Set(prev);
       const key = addr.toLowerCase();
@@ -201,12 +263,17 @@ export function SweepApp() {
   };
 
   const selectAll = () => {
+    userTouchedSelection.current = true;
     setSelected(
       new Set(visibleTokens.map((t) => t.address.toLowerCase())),
     );
   };
-  const clearSel = () => setSelected(new Set());
+  const clearSel = () => {
+    userTouchedSelection.current = true;
+    setSelected(new Set());
+  };
   const selectDustOnly = () => {
+    userTouchedSelection.current = true;
     setSelected(
       new Set(
         dust.tokens.filter((t) => t.dust).map((t) => t.address.toLowerCase()),
@@ -267,7 +334,11 @@ export function SweepApp() {
   const confirmSweep = () => {
     setConfirmOpen(false);
     setLastBatchCount(selectedTokens.length);
-    void sweep.runSweep(selectedTokens, resolvedSink);
+    void sweep.runSweep(selectedTokens, {
+      sinkOverride: resolvedSink,
+      amountsByToken,
+      mode: effectiveMode,
+    });
   };
 
   const addManual = async () => {
@@ -284,25 +355,28 @@ export function SweepApp() {
 
   if (!booted || !prefsReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--paper)]">
-        <Loader2 className="h-6 w-6 animate-spin text-[var(--leaf)]" />
+      <div className="app-shell flex h-dvh flex-col items-center justify-center gap-3">
+        <SweepMark className="h-10 w-10 text-[var(--leaf)] animate-pulse-line" />
+        <p className="tech-label text-[var(--mute)]">BOOTING…</p>
       </div>
     );
   }
 
+  const chainLabel = getChain(dep.chainId)?.name ?? `Chain ${dep.chainId}`;
+
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--paper)] text-[var(--ink)]">
+    <div className="app-shell flex h-dvh max-h-dvh flex-col overflow-hidden text-[var(--ink)]">
       {/* Top bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--leaf)] px-4 py-3 sm:px-6">
+      <header className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--leaf)] bg-[var(--paper)]/90 px-4 py-3 backdrop-blur-md sm:px-6">
         <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <SweepMark className="h-7 w-7 shrink-0" />
             <span className="font-display text-xl font-extrabold tracking-tight">
               SWEEP
             </span>
           </div>
           {isConnected && (
-            <nav className="hidden items-center sm:flex">
+            <nav className="hidden items-center sm:flex" aria-label="Primary">
               {TABS.map(([id, label], i) => (
                 <span key={id} className="flex items-center">
                   {i > 0 && (
@@ -313,11 +387,12 @@ export function SweepApp() {
                   <button
                     type="button"
                     onClick={() => setTab(id)}
+                    aria-current={tab === id ? "page" : undefined}
                     className={cn(
-                      "tech-label px-2 py-1 transition-colors",
+                      "tech-label px-2.5 py-1.5 transition-colors",
                       tab === id
                         ? "bg-[var(--leaf)] text-white"
-                        : "text-[var(--mute)] hover:text-[var(--ink)]",
+                        : "text-[var(--mute)] hover:bg-[var(--mist)] hover:text-[var(--ink)]",
                     )}
                   >
                     {label}
@@ -340,89 +415,82 @@ export function SweepApp() {
           )}
         </div>
         <div className="flex items-center gap-2">
+          {isConnected && (
+            <span className="tech-label hidden border border-[var(--leaf)]/40 px-2 py-1 text-[var(--mute)] md:inline">
+              {chainLabel}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => setHelpOpen(true)}
-            className="tech-label inline-flex items-center gap-1 border border-[var(--leaf)] px-2 py-1.5 text-[var(--ink)] hover:bg-[var(--mist)]"
+            className="tech-label inline-flex items-center gap-1 border border-[var(--leaf)] px-2.5 py-1.5 text-[var(--ink)] transition-colors hover:bg-[var(--mist)]"
             aria-label="Help"
           >
             <HelpCircle className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">HELP</span>
           </button>
           <div className="[&_button]:rounded-none">
-            <ConnectButton showBalance={false} chainStatus="icon" />
+            <ConnectButton showBalance={false} chainStatus="icon" accountStatus="address" />
           </div>
         </div>
       </header>
 
       {/* Main + rail */}
-      <div className="flex flex-1 flex-col lg:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         {/* Left content */}
-        <main className="flex min-w-0 flex-1 flex-col border-b border-[var(--leaf)] px-4 py-6 sm:px-6 lg:border-b-0 lg:border-r">
-          <NetworkGuard />
-
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col border-b border-[var(--leaf)] px-4 py-6 sm:px-6 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+          <NetworkGuard lock>
           {!isConnected ? (
-            <section className="flex flex-1 flex-col justify-center gap-4 py-16 animate-fade-in">
-              <p className="tech-label text-[var(--leaf)]">
-                SYSLOG: [OK] SWEEP_MONAD_TESTNET
-              </p>
-              <h1 className="font-display text-5xl font-extrabold tracking-tight sm:text-6xl">
-                SWEEP
-              </h1>
-              <p className="max-w-md text-sm text-[var(--mute)]">
-                Batch dust to a sink. Revoke stale approvals. On-chain proof —
-                not fake toasts.
-              </p>
-              <div className="mt-2 [&_button]:rounded-none">
-                <ConnectButton />
-              </div>
-            </section>
+            <LandingHero />
           ) : allClean && tab !== "activity" && tab !== "board" ? (
             <section className="flex flex-1 flex-col items-start justify-center gap-3 py-20 animate-fade-in">
               <p className="tech-label text-[var(--leaf)]">
                 SYSLOG: [OK] WALLET_CLEAN
               </p>
-              <Sparkles className="h-8 w-8 text-[var(--leaf)]" />
-              <p className="font-display text-3xl font-extrabold">
-                Your wallet is spotless ✨
+              <div className="border border-[var(--leaf)] bg-[var(--leaf)] p-4">
+                <Sparkles className="h-8 w-8 text-white" />
+              </div>
+              <p className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+                Your wallet is spotless
               </p>
-              <p className="text-sm text-[var(--mute)]">
-                No dust balances or active approvals found.
+              <p className="max-w-sm text-sm leading-relaxed text-[var(--mute)]">
+                No dust balances or active approvals found on this scan.
               </p>
-              <div className="mt-2 flex gap-3">
+              <div className="mt-3 flex flex-wrap gap-3">
                 <button
                   type="button"
                   onClick={() => {
                     dust.refresh();
                     approvals.refresh();
                   }}
-                  className="tech-label inline-flex items-center gap-2 border border-[var(--leaf)] px-3 py-2 text-[var(--ink)] hover:bg-[var(--mist)]"
+                  className="tech-label inline-flex items-center gap-2 border border-[var(--leaf)] bg-[var(--paper)] px-4 py-2.5 text-[var(--ink)] transition-colors hover:bg-[var(--mist)]"
                 >
                   <RefreshCw className="h-3.5 w-3.5" /> RESCAN
                 </button>
                 <button
                   type="button"
                   onClick={() => setTab("board")}
-                  className="tech-label inline-flex items-center gap-2 text-[var(--mute)] underline-offset-4 hover:underline"
+                  className="tech-label inline-flex items-center gap-2 px-3 py-2.5 text-[var(--mute)] underline-offset-4 transition-colors hover:text-[var(--ink)] hover:underline"
                 >
-                  <Trophy className="h-3.5 w-3.5" /> BOARD
+                  <Trophy className="h-3.5 w-3.5" /> VIEW BOARD
                 </button>
               </div>
             </section>
           ) : (
             <>
-              {/* Mobile tabs */}
-              <div className="mb-4 flex border border-[var(--leaf)] sm:hidden">
+              <div className="mb-4 flex border border-[var(--leaf)] sm:hidden" role="tablist">
                 {TABS.map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
+                    role="tab"
+                    aria-selected={tab === id}
                     onClick={() => setTab(id)}
                     className={cn(
-                      "tech-label flex-1 px-1 py-2.5 text-center",
+                      "tech-label flex-1 px-1 py-2.5 text-center transition-colors",
                       tab === id
                         ? "bg-[var(--leaf)] text-white"
-                        : "bg-[var(--paper)] text-[var(--mute)]",
+                        : "bg-[var(--paper)]/80 text-[var(--mute)]",
                     )}
                   >
                     {label}
@@ -430,8 +498,9 @@ export function SweepApp() {
                 ))}
               </div>
 
-              <p className="mb-4 tech-label text-[var(--leaf)]">
-                SYSLOG: [OK] SWEEP_MONAD_TESTNET
+              <p className="mb-4 flex flex-wrap items-center gap-2 tech-label text-[var(--leaf)]">
+                <span className="inline-block h-1.5 w-1.5 animate-pulse-line bg-[var(--leaf)]" />
+                SYSLOG: [OK] {chainLabel.replace(/\s+/g, "_").toUpperCase()}
               </p>
 
               {tab === "dust" && (
@@ -536,91 +605,43 @@ export function SweepApp() {
                     </p>
                   )}
 
-                  <ul className="mb-4 max-h-[36vh] space-y-0 overflow-y-auto border border-[var(--leaf)] bg-[var(--paper)]">
+                  <ul className="mb-4 max-h-[min(40vh,22rem)] space-y-0 overflow-y-auto border border-[var(--leaf)] bg-[var(--paper)]/90">
                     {dust.scanning && dust.tokens.length === 0 && (
-                      <li className="flex items-center justify-center gap-2 px-3 py-8 text-sm text-[var(--mute)]">
-                        <Loader2 className="h-4 w-4 animate-spin" /> Scanning
-                        wallet…
+                      <li className="space-y-2 px-3 py-6">
+                        <div className="skeleton h-10 w-full" />
+                        <div className="skeleton h-10 w-full" />
+                        <div className="skeleton h-10 w-[80%]" />
+                        <p className="pt-2 text-center text-xs text-[var(--mute)]">
+                          Scanning wallet…
+                        </p>
                       </li>
                     )}
                     {!dust.scanning && visibleTokens.length === 0 && (
-                      <li className="px-3 py-8 text-center text-sm text-[var(--mute)]">
+                      <li className="px-3 py-10 text-center text-sm leading-relaxed text-[var(--mute)]">
                         {dustOnly
                           ? "No dust under this threshold — raise the slider or turn off Dust only."
-                          : "No ERC-20 balances found. Add a token address below."}
+                          : "No ERC-20 balances found. Paste a token address below."}
                       </li>
                     )}
                     {visibleTokens.map((t) => {
                       const key = t.address.toLowerCase();
-                      const on = selected.has(key);
                       return (
-                        <li key={key} className="border-b border-[var(--mist)] last:border-b-0">
-                          <button
-                            type="button"
-                            onClick={() => toggle(t.address)}
-                            className={cn(
-                              "flex w-full items-center gap-3 border-l-2 px-3 py-2.5 text-left transition-colors",
-                              on
-                                ? "border-l-[var(--leaf)] bg-[var(--leaf)]/10"
-                                : "border-l-transparent hover:bg-[var(--mist)]",
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                "flex h-5 w-5 shrink-0 items-center justify-center border transition-colors",
-                                on
-                                  ? "border-[var(--leaf)] bg-[var(--leaf)] text-white"
-                                  : "border-[var(--mute)]",
-                              )}
-                            >
-                              {on && <Check className="h-3 w-3" />}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="flex items-baseline gap-2">
-                                <span className="font-medium">{t.symbol}</span>
-                                {t.dust && (
-                                  <span className="tech-label bg-[var(--mist)] px-1.5 py-0.5 text-[var(--leaf)]">
-                                    dust
-                                  </span>
-                                )}
-                              </span>
-                              <span className="block truncate font-mono text-[11px] text-[var(--mute)]">
-                                {shortAddr(t.address)} · {t.name}
-                              </span>
-                            </span>
-                            <span className="shrink-0 font-mono text-sm tabular-nums">
-                              {formatTokenAmount(t.balance, t.decimals)}
-                            </span>
-                            <span className="flex shrink-0 gap-1">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void copyAddress(t.address);
-                                }}
-                                className="p-1 text-[var(--mute)] hover:text-[var(--ink)]"
-                                aria-label={`Copy ${t.symbol} address`}
-                                title="Copy address"
-                              >
-                                {copiedAddr === t.address.toLowerCase() ? (
-                                  <Check className="h-3.5 w-3.5 text-[var(--leaf)]" />
-                                ) : (
-                                  <Copy className="h-3.5 w-3.5" />
-                                )}
-                              </button>
-                              <a
-                                href={`${EXPLORER_ADDR}${t.address}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="p-1 text-[var(--mute)] hover:text-[var(--leaf)]"
-                                aria-label={`View ${t.symbol} on explorer`}
-                              >
-                                <ExternalLink className="h-3.5 w-3.5" />
-                              </a>
-                            </span>
-                          </button>
-                        </li>
+                        <DustTokenRow
+                          key={key}
+                          token={t}
+                          selected={selected.has(key)}
+                          amountValue={amountInputs[key] || ""}
+                          copied={copiedAddr === key}
+                          explorerUrl={explorerAddrUrl(dep.chainId, t.address)}
+                          onToggle={() => toggle(t.address)}
+                          onAmountChange={(v) =>
+                            setAmountInputs((prev) => ({
+                              ...prev,
+                              [key]: v,
+                            }))
+                          }
+                          onCopy={() => void copyAddress(t.address)}
+                        />
                       );
                     })}
                   </ul>
@@ -642,6 +663,38 @@ export function SweepApp() {
                   </div>
 
                   <div className="mb-4 border border-[var(--leaf)] bg-[var(--mist)] p-3">
+                    <p className="mb-2 tech-label text-[var(--leaf)]">
+                      Sweep mode
+                    </p>
+                    <div className="mb-3 flex flex-wrap gap-2">
+                      {(
+                        [
+                          ["burn", "Burn / sink", true],
+                          ["swap", "Swap → MON", sweep.swapReady],
+                          ["permit2", "Permit2", sweep.permit2Ready],
+                        ] as const
+                      ).map(([id, label, ready]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          disabled={!ready}
+                          onClick={() => setSweepMode(id)}
+                          title={
+                            ready
+                              ? undefined
+                              : "Deploy & set env address to enable"
+                          }
+                          className={cn(
+                            "tech-label border border-[var(--leaf)] px-3 py-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                            sweepMode === id
+                              ? "bg-[var(--leaf)] text-white"
+                              : "bg-[var(--paper)] text-[var(--mute)] hover:text-[var(--ink)]",
+                          )}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                     <p className="mb-2 tech-label text-[var(--leaf)]">
                       Destination
                     </p>
@@ -681,7 +734,15 @@ export function SweepApp() {
                     )}
                   </div>
 
-                  <div className="mt-auto space-y-2 border-t border-[var(--leaf)] pt-4">
+                  <div className="action-dock mt-auto space-y-2 border-t border-[var(--leaf)] pt-4">
+                    {selectedTokens.length > 0 && sweep.phase === "idle" && (
+                      <p className="tech-label text-[var(--mute)]">
+                        {selectedTokens.length} SELECTED
+                        {Object.keys(amountsByToken).length > 0
+                          ? ` · ${Object.keys(amountsByToken).length} PARTIAL`
+                          : ""}
+                      </p>
+                    )}
                     <SweepStepper
                       phase={sweep.phase}
                       progress={sweep.progress}
@@ -690,35 +751,41 @@ export function SweepApp() {
                     />
                     {selectedTokens.length > 0 &&
                       sweep.phase === "idle" && (
-                        <p className="text-xs text-[var(--mute)]">
+                        <p className="text-xs leading-relaxed text-[var(--mute)]">
                           {preview.checking || preview.estimating ? (
-                            <span className="inline-flex items-center gap-1">
+                            <span className="inline-flex items-center gap-1.5">
                               <Loader2 className="h-3 w-3 animate-spin" />{" "}
-                              Estimating…
+                              Estimating gas…
                             </span>
                           ) : (
                             <>
-                              ~{(preview.needsApprove || 0) + 1} wallet prompt
-                              {(preview.needsApprove || 0) + 1 === 1
+                              ~{(preview.needsApprove || 0) + (effectiveMode === "permit2" ? 2 : 1)}{" "}
+                              wallet prompt
+                              {(preview.needsApprove || 0) +
+                                (effectiveMode === "permit2" ? 2 : 1) ===
+                              1
                                 ? ""
                                 : "s"}
                               {preview.gasCostMon
-                                ? ` · ~${Number(preview.gasCostMon).toPrecision(3)} MON gas`
+                                ? ` · ~${Number(preview.gasCostMon).toPrecision(3)} gas`
                                 : ""}
                               {mon.formatted
-                                ? ` · you have ${mon.formatted} MON`
+                                ? ` · ${mon.formatted} ${mon.symbol}`
                                 : ""}
                             </>
                           )}
                         </p>
                       )}
                     {(sweep.phase === "approving" ||
+                      sweep.phase === "signing" ||
                       sweep.phase === "sweeping") && (
                       <p className="flex items-center gap-2 text-sm text-[var(--mute)]">
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <Loader2 className="h-4 w-4 animate-spin text-[var(--leaf)]" />
                         {sweep.phase === "approving"
                           ? `Approving ${sweep.currentSymbol || "…"} (${sweep.progress.done}/${sweep.progress.total})…`
-                          : "Sending sweepTo() — confirm in wallet…"}
+                          : sweep.phase === "signing"
+                            ? "Sign Permit2 in your wallet…"
+                            : "Sending sweep — confirm in wallet…"}
                       </p>
                     )}
                     {sweep.phase === "success" && sweep.txHash && (
@@ -738,7 +805,10 @@ export function SweepApp() {
                       />
                     )}
                     {sweep.phase === "error" && sweep.error && (
-                      <p className="border border-[var(--danger)]/40 bg-[var(--danger)]/5 px-3 py-2 text-sm text-[var(--danger)]">
+                      <p
+                        role="alert"
+                        className="border border-[var(--danger)]/40 bg-[var(--danger)]/5 px-3 py-2.5 text-sm text-[var(--danger)]"
+                      >
                         {sweep.error}
                       </p>
                     )}
@@ -748,11 +818,13 @@ export function SweepApp() {
                         disabled={
                           selectedTokens.length === 0 ||
                           sweep.phase === "approving" ||
+                          sweep.phase === "signing" ||
                           sweep.phase === "sweeping" ||
-                          (sinkMode === "custom" && !isAddress(customSink))
+                          (sinkMode === "custom" && !isAddress(customSink)) ||
+                          !sweep.monSweepReady
                         }
                         onClick={startSweep}
-                        className="tech-label flex w-full items-center justify-center gap-2 bg-[var(--leaf)] px-4 py-3.5 text-white transition enabled:hover:brightness-110 enabled:active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+                        className="tech-label flex w-full items-center justify-center gap-2 bg-[var(--leaf)] px-4 py-4 text-white shadow-[0_0_0_1px_var(--leaf)] transition enabled:hover:brightness-110 enabled:active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         SWEEP {selectedTokens.length || ""} TOKEN
                         {selectedTokens.length === 1 ? "" : "S"} →
@@ -931,7 +1003,7 @@ export function SweepApp() {
                     <p className="mb-2 text-sm text-[var(--leaf)]">
                       Revoke confirmed.{" "}
                       <a
-                        href={`${EXPLORER_TX}${revoke.txHash}`}
+                        href={explorerTxUrl(dep.chainId, revoke.txHash)}
                         target="_blank"
                         rel="noreferrer"
                         className="underline"
@@ -1019,7 +1091,7 @@ export function SweepApp() {
                             </p>
                           </div>
                           <a
-                            href={`${EXPLORER_TX}${item.txHash}`}
+                            href={explorerTxUrl(dep.chainId, item.txHash)}
                             target="_blank"
                             rel="noreferrer"
                             className="tech-label text-[var(--leaf)] underline underline-offset-2"
@@ -1035,14 +1107,14 @@ export function SweepApp() {
                                 className="font-mono text-[10px] text-[var(--mute)]"
                               >
                                 <a
-                                  href={`${EXPLORER_ADDR}${t.token}`}
+                                  href={explorerAddrUrl(dep.chainId, t.token)}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="text-[var(--leaf)] underline"
                                 >
-                                  {shortAddr(t.token)}
+                                  {t.symbol || shortAddr(t.token)}
                                 </a>{" "}
-                                · {t.amount.toString()} wei
+                                · {activity.formatAmount(t.amount, t.decimals)}
                               </li>
                             ))}
                           </ul>
@@ -1142,7 +1214,7 @@ export function SweepApp() {
                             {row.swept.toString()}
                           </span>
                           <a
-                            href={`${EXPLORER_ADDR}${row.user}`}
+                            href={explorerAddrUrl(dep.chainId, row.user)}
                             target="_blank"
                             rel="noreferrer"
                             className="tech-label text-[var(--leaf)] underline"
@@ -1157,10 +1229,11 @@ export function SweepApp() {
               )}
             </>
           )}
+          </NetworkGuard>
         </main>
 
         {/* Right rail */}
-        <aside className="flex w-full flex-col gap-4 border-b border-[var(--leaf)] bg-[var(--paper)] p-4 lg:w-[320px] lg:shrink-0 lg:border-b-0">
+        <aside className="flex w-full shrink-0 flex-col gap-4 border-b border-[var(--leaf)] bg-[var(--paper)]/80 p-4 lg:h-full lg:w-[320px] lg:overflow-y-auto lg:border-b-0">
           {/* Purple block */}
           <div className="bg-[var(--leaf)] p-5 text-white">
             <div className="mb-4 flex items-start justify-between">
@@ -1237,8 +1310,7 @@ export function SweepApp() {
                 }}
               />
             </div>
-            {MON_SWEEP_ADDRESS ===
-              "0x0000000000000000000000000000000000000000" && (
+            {!sweep.monSweepReady && (
               <p className="mt-3 text-[10px] text-[var(--danger)]">
                 Deploy MonSweep &amp; set NEXT_PUBLIC_MON_SWEEP_ADDRESS
               </p>
@@ -1264,50 +1336,70 @@ export function SweepApp() {
             </div>
           )}
 
+          {isConnected && <RescuePanel />}
+
           {/* Contract / sink */}
           <div className="border border-[var(--leaf)] bg-[var(--mist)] p-4">
             <p className="tech-label text-[var(--leaf)]">Contract</p>
             <a
               href={
-                MON_SWEEP_ADDRESS !==
-                "0x0000000000000000000000000000000000000000"
-                  ? `${EXPLORER_ADDR}${MON_SWEEP_ADDRESS}`
+                sweep.monSweepReady
+                  ? explorerAddrUrl(dep.chainId, dep.monSweep)
                   : undefined
               }
               target="_blank"
               rel="noreferrer"
               className="mt-2 block truncate font-mono text-xs text-[var(--ink)] underline-offset-2 hover:underline"
             >
-              {shortAddr(MON_SWEEP_ADDRESS, 8, 6)}
+              {shortAddr(dep.monSweep, 8, 6)}
             </a>
             <p className="mt-4 tech-label text-[var(--leaf)]">Sink</p>
             <p className="mt-2 truncate font-mono text-xs text-[var(--mute)]">
               {shortAddr(resolvedSink, 8, 6)}
             </p>
+            <p className="mt-4 tech-label text-[var(--leaf)]">Chain</p>
+            <p className="mt-2 font-mono text-xs text-[var(--mute)]">
+              {dep.chainId}
+              {dep.swapReady ? " · swap" : ""}
+              {dep.permit2Ready ? " · permit2" : ""}
+            </p>
           </div>
         </aside>
       </div>
 
-      {/* Ticker */}
-      <div className="overflow-hidden border-t border-[var(--leaf)] bg-[var(--leaf)] py-2 text-white">
-        <div className="animate-ticker flex w-max whitespace-nowrap">
-          <span className="tech-label px-4">{TICKER}</span>
-          <span className="tech-label px-4" aria-hidden>
+      {/* Ticker — pinned to viewport bottom, never overflows */}
+      <footer className="ticker-bar relative z-40 w-full max-w-full shrink-0 overflow-hidden border-t border-[var(--leaf)] bg-[var(--leaf)] py-3.5 text-white sm:py-4">
+        <div className="animate-ticker flex w-max max-w-none whitespace-nowrap will-change-transform">
+          <span className="ticker-text px-5">{TICKER}</span>
+          <span className="ticker-text px-5" aria-hidden>
             {TICKER}
           </span>
         </div>
-      </div>
+      </footer>
 
       <ConfirmSweepModal
         open={confirmOpen}
         tokens={selectedTokens}
+        amountLabels={amountLabels}
         sink={resolvedSink}
+        mode={effectiveMode}
         gasCostMon={preview.gasCostMon}
-        needsApprove={preview.needsApprove || selectedTokens.length}
-        monBalance={mon.formatted}
+        gasLoading={preview.gasLoading}
+        needsApprove={
+          preview.checking
+            ? selectedTokens.length
+            : preview.needsApprove
+        }
+        monBalance={
+          mon.formatted
+            ? `${mon.formatted} ${mon.symbol}`
+            : undefined
+        }
         lowGas={mon.lowGas}
         busy={
-          sweep.phase === "approving" || sweep.phase === "sweeping"
+          sweep.phase === "approving" ||
+          sweep.phase === "signing" ||
+          sweep.phase === "sweeping"
         }
         onCancel={() => setConfirmOpen(false)}
         onConfirm={confirmSweep}

@@ -43,24 +43,34 @@ Open [http://localhost:3000](http://localhost:3000).
 
 | Variable | Purpose |
 | --- | --- |
-| `NEXT_PUBLIC_MON_SWEEP_ADDRESS` | Deployed MonSweep address (required for sweep) |
+| `NEXT_PUBLIC_MON_SWEEP_ADDRESS` | Deployed MonSweep (Monad default / fallback) |
+| `NEXT_PUBLIC_MON_SWEEP_ADDRESS_<chainId>` | Per-chain MonSweep (e.g. `_10143`, `_11155111`) |
+| `NEXT_PUBLIC_MON_SWEEP_SWAP_ADDRESS` | Optional MonSweepSwap for swap→native mode |
+| `NEXT_PUBLIC_MON_SWEEP_PERMIT2_ADDRESS` | Optional MonSweepPermit2 for Permit2 mode |
+| `NEXT_PUBLIC_DEX_ROUTER` | UniswapV2-style router used by MonSweepSwap |
 | `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` | WalletConnect Cloud project id |
-| `MONADSCAN_API_KEY` | Optional Monadscan API key for tokentx discovery |
+| `ETHERSCAN_API_KEY` / `MONADSCAN_API_KEY` | Optional indexer key for tokentx discovery |
+| `DEMO_TOKEN_ADDRESSES` | Optional pinned ERC-20s for demo dust |
 
 ## Features
 
 - **Batch dust sweep** — `sweep` / `sweepTo` / `sweepAmounts` with try/catch isolation
+- **Partial amounts** — sweep less than full balance per token
+- **Swap → native** — optional `MonSweepSwap` + DEX router (falls back to sink)
+- **Permit2 mode** — fewer clicks after one-time Permit2 approvals
+- **Multi-chain** — Monad Testnet + Sepolia switcher; per-chain MonSweep env addresses
+- **Owner rescue** — UI panel to `rescueToken` when you're the deployer
 - **Skip already-approved** — reuses existing MonSweep allowances when possible
 - **Custom sink** — burn address or any destination per batch
 - **Dust threshold + dust-only filter** — tune and filter junk (saved in localStorage)
 - **Gas preview** — estimate approve count + sweep gas before signing
 - **Approve → Sweep → Proof stepper** — live progress during cleanup
-- **Network guard** — one-click switch to Monad Testnet
+- **Network guard** — hard-locks actions until on a supported chain
 - **Share proof** — copyable on-chain cleanup receipt after sweep
 - **Wallet health score** — A–F grade from dust + unlimited approvals
 - **Batch revoke** — select many / unlimited-only filter + CSV export
 - **CSV export** — download dust and approval inventories
-- **Activity** — `BatchSwept` + per-token `TokenSwept` details
+- **Activity** — `BatchSwept` + human-readable per-token amounts
 - **Leaderboard** — top cleaners by `sweptByUser`
 - **Rescue** — owner can recover tokens accidentally sent to MonSweep
 - **Demo integrity** — success only after confirmed receipts + counter refresh

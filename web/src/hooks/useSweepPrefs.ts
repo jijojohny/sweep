@@ -7,6 +7,7 @@ export type SweepPrefs = {
   dustOnly: boolean;
   sinkMode: "burn" | "custom";
   customSink: string;
+  sweepMode: "burn" | "swap" | "permit2";
 };
 
 const KEY = "sweep.prefs.v1";
@@ -16,23 +17,31 @@ const defaults: SweepPrefs = {
   dustOnly: false,
   sinkMode: "burn",
   customSink: "",
+  sweepMode: "burn",
 };
+
+function readPrefs(): SweepPrefs {
+  if (typeof window === "undefined") return defaults;
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<SweepPrefs>;
+    return { ...defaults, ...parsed };
+  } catch {
+    return defaults;
+  }
+}
 
 export function useSweepPrefs() {
   const [prefs, setPrefs] = useState<SweepPrefs>(defaults);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<SweepPrefs>;
-        setPrefs({ ...defaults, ...parsed });
-      }
-    } catch {
-      // ignore
-    }
-    setReady(true);
+    // Defer to avoid sync setState-in-effect lint noise while still hydrating.
+    queueMicrotask(() => {
+      setPrefs(readPrefs());
+      setReady(true);
+    });
   }, []);
 
   useEffect(() => {

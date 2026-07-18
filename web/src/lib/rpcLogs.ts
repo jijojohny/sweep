@@ -13,7 +13,8 @@ export async function getLogsChunked(
   params: LogQuery & { chunkSize?: bigint },
 ) {
   const chunk = params.chunkSize ?? LOG_CHUNK_SIZE;
-  const { fromBlock, toBlock, chunkSize: _, ...rest } = params;
+  const { fromBlock, toBlock, chunkSize: _chunkSize, ...rest } = params;
+  void _chunkSize;
   const all: Awaited<ReturnType<PublicClient["getLogs"]>> = [];
 
   let start = fromBlock;
