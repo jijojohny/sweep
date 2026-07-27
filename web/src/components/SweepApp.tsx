@@ -356,7 +356,7 @@ export function SweepApp() {
   if (!booted || !prefsReady) {
     return (
       <div className="app-shell flex h-dvh flex-col items-center justify-center gap-3">
-        <SweepMark className="h-10 w-10 text-[var(--leaf)] animate-pulse-line" />
+        <SweepMark className="h-12 w-12 animate-pulse-line" decorative={false} />
         <p className="tech-label text-[var(--mute)]">BOOTING…</p>
       </div>
     );
@@ -367,16 +367,16 @@ export function SweepApp() {
   return (
     <div className="app-shell flex h-dvh max-h-dvh flex-col overflow-hidden text-[var(--ink)]">
       {/* Top bar */}
-      <header className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--leaf)] bg-[var(--paper)]/90 px-4 py-3 backdrop-blur-md sm:px-6">
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2.5">
-            <SweepMark className="h-7 w-7 shrink-0" />
-            <span className="font-display text-xl font-extrabold tracking-tight">
+      <header className="z-30 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--leaf)] bg-[var(--paper)]/90 px-3 py-2.5 backdrop-blur-md sm:gap-3 sm:px-6 sm:py-3">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+            <SweepMark className="h-7 w-7 shrink-0 sm:h-8 sm:w-8" decorative={false} />
+            <span className="font-display text-lg font-extrabold tracking-tight sm:text-xl">
               SWEEP
             </span>
           </div>
           {isConnected && (
-            <nav className="hidden items-center sm:flex" aria-label="Primary">
+            <nav className="hidden items-center md:flex" aria-label="Primary">
               {TABS.map(([id, label], i) => (
                 <span key={id} className="flex items-center">
                   {i > 0 && (
@@ -414,31 +414,38 @@ export function SweepApp() {
             </nav>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {isConnected && (
-            <span className="tech-label hidden border border-[var(--leaf)]/40 px-2 py-1 text-[var(--mute)] md:inline">
+            <span className="tech-label hidden border border-[var(--leaf)]/40 px-2 py-1 text-[var(--mute)] lg:inline">
               {chainLabel}
             </span>
           )}
           <button
             type="button"
             onClick={() => setHelpOpen(true)}
-            className="tech-label inline-flex items-center gap-1 border border-[var(--leaf)] px-2.5 py-1.5 text-[var(--ink)] transition-colors hover:bg-[var(--mist)]"
+            className="tech-label inline-flex items-center gap-1 border border-[var(--leaf)] px-2 py-1.5 text-[var(--ink)] transition-colors hover:bg-[var(--mist)] sm:px-2.5"
             aria-label="Help"
           >
             <HelpCircle className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">HELP</span>
           </button>
-          <div className="[&_button]:rounded-none">
-            <ConnectButton showBalance={false} chainStatus="icon" accountStatus="address" />
+          <div className="rk-compact max-w-[42vw] sm:max-w-none [&_button]:rounded-none [&_button]:text-xs sm:[&_button]:text-sm">
+            <ConnectButton
+              showBalance={false}
+              chainStatus="icon"
+              accountStatus={{
+                smallScreen: "avatar",
+                largeScreen: "address",
+              }}
+            />
           </div>
         </div>
       </header>
 
       {/* Main + rail */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden lg:flex-row lg:overflow-hidden">
         {/* Left content */}
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col border-b border-[var(--leaf)] px-4 py-6 sm:px-6 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col border-b border-[var(--leaf)] px-3 py-4 sm:px-6 sm:py-6 lg:overflow-y-auto lg:border-b-0 lg:border-r">
           <NetworkGuard lock>
           {!isConnected ? (
             <LandingHero />
@@ -478,24 +485,38 @@ export function SweepApp() {
             </section>
           ) : (
             <>
-              <div className="mb-4 flex border border-[var(--leaf)] sm:hidden" role="tablist">
-                {TABS.map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === id}
-                    onClick={() => setTab(id)}
-                    className={cn(
-                      "tech-label flex-1 px-1 py-2.5 text-center transition-colors",
-                      tab === id
-                        ? "bg-[var(--leaf)] text-white"
-                        : "bg-[var(--paper)]/80 text-[var(--mute)]",
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
+              <div
+                className="mb-4 flex overflow-x-auto border border-[var(--leaf)] md:hidden"
+                role="tablist"
+              >
+                {TABS.map(([id, label]) => {
+                  const count =
+                    id === "dust"
+                      ? dust.tokens.length
+                      : id === "approvals"
+                        ? approvals.approvals.length
+                        : id === "activity"
+                          ? activity.items.length
+                          : board.rows.length;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === id}
+                      onClick={() => setTab(id)}
+                      className={cn(
+                        "tech-label min-w-[4.5rem] flex-1 px-1.5 py-2.5 text-center transition-colors",
+                        tab === id
+                          ? "bg-[var(--leaf)] text-white"
+                          : "bg-[var(--paper)]/80 text-[var(--mute)]",
+                      )}
+                    >
+                      {label}
+                      {count > 0 ? ` ${count}` : ""}
+                    </button>
+                  );
+                })}
               </div>
 
               <p className="mb-4 flex flex-wrap items-center gap-2 tech-label text-[var(--leaf)]">
@@ -511,7 +532,7 @@ export function SweepApp() {
                         Select junk → approve each → one{" "}
                         <code className="font-mono text-xs">sweepTo()</code>
                       </p>
-                      <label className="mt-2 flex items-center gap-2 text-xs text-[var(--mute)]">
+                      <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--mute)]">
                         Dust under
                         <input
                           type="range"
@@ -522,7 +543,7 @@ export function SweepApp() {
                           onChange={(e) =>
                             setDustThreshold(Number(e.target.value))
                           }
-                          className="w-28 accent-[var(--leaf)]"
+                          className="min-w-[7rem] flex-1 accent-[var(--leaf)] sm:w-28 sm:flex-none"
                         />
                         <span className="font-mono text-[var(--ink)]">
                           {dustThreshold} token
@@ -605,7 +626,7 @@ export function SweepApp() {
                     </p>
                   )}
 
-                  <ul className="mb-4 max-h-[min(40vh,22rem)] space-y-0 overflow-y-auto border border-[var(--leaf)] bg-[var(--paper)]/90">
+                  <ul className="mb-4 max-h-[min(50vh,28rem)] space-y-0 overflow-y-auto overscroll-contain border border-[var(--leaf)] bg-[var(--paper)]/90 sm:max-h-[min(40vh,22rem)]">
                     {dust.scanning && dust.tokens.length === 0 && (
                       <li className="space-y-2 px-3 py-6">
                         <div className="skeleton h-10 w-full" />
@@ -925,63 +946,64 @@ export function SweepApp() {
                       const on = revokeSelected.has(key);
                       return (
                         <li key={key} className="border-b border-[var(--mist)] last:border-b-0">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              toggleRevoke(row.token, row.spender)
-                            }
+                          <div
                             className={cn(
-                              "flex w-full items-center gap-3 border-l-2 px-3 py-2.5 text-left transition-colors",
+                              "flex w-full flex-col gap-2 border-l-2 px-3 py-2.5 transition-colors sm:flex-row sm:items-center sm:gap-3",
                               on
                                 ? "border-l-[var(--leaf)] bg-[var(--leaf)]/10"
                                 : "border-l-transparent hover:bg-[var(--mist)]",
                             )}
                           >
-                            <span
-                              className={cn(
-                                "flex h-5 w-5 shrink-0 items-center justify-center border",
-                                on
-                                  ? "border-[var(--leaf)] bg-[var(--leaf)] text-white"
-                                  : "border-[var(--mute)]",
-                              )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                toggleRevoke(row.token, row.spender)
+                              }
+                              className="flex min-w-0 flex-1 items-center gap-3 text-left"
                             >
-                              {on && <Check className="h-3 w-3" />}
-                            </span>
-                            <ShieldOff
-                              className={cn(
-                                "h-4 w-4 shrink-0",
-                                row.unlimited
-                                  ? "text-[var(--danger)]"
-                                  : "text-[var(--mute)]",
-                              )}
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-baseline gap-2">
-                                <span className="font-medium">
-                                  {row.symbol}
-                                </span>
-                                {row.unlimited && (
-                                  <span className="tech-label bg-[var(--danger)]/10 px-1.5 py-0.5 text-[var(--danger)]">
-                                    unlimited
-                                  </span>
+                              <span
+                                className={cn(
+                                  "flex h-5 w-5 shrink-0 items-center justify-center border",
+                                  on
+                                    ? "border-[var(--leaf)] bg-[var(--leaf)] text-white"
+                                    : "border-[var(--mute)]",
                                 )}
+                              >
+                                {on && <Check className="h-3 w-3" />}
+                              </span>
+                              <ShieldOff
+                                className={cn(
+                                  "h-4 w-4 shrink-0",
+                                  row.unlimited
+                                    ? "text-[var(--danger)]"
+                                    : "text-[var(--mute)]",
+                                )}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-baseline gap-2">
+                                  <span className="font-medium">
+                                    {row.symbol}
+                                  </span>
+                                  {row.unlimited && (
+                                    <span className="tech-label bg-[var(--danger)]/10 px-1.5 py-0.5 text-[var(--danger)]">
+                                      unlimited
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="truncate font-mono text-[11px] text-[var(--mute)]">
+                                  spender {shortAddr(row.spender)}
+                                </p>
                               </div>
-                              <p className="truncate font-mono text-[11px] text-[var(--mute)]">
-                                spender {shortAddr(row.spender)}
-                              </p>
-                            </div>
+                            </button>
                             <button
                               type="button"
                               disabled={revoke.busy}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void revoke.revokeOne(row);
-                              }}
-                              className="tech-label shrink-0 border border-[var(--leaf)] bg-[var(--paper)] px-3 py-1.5 text-[var(--ink)] transition hover:border-[var(--danger)] hover:text-[var(--danger)] disabled:opacity-50"
+                              onClick={() => void revoke.revokeOne(row)}
+                              className="tech-label w-full shrink-0 border border-[var(--leaf)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)] transition hover:border-[var(--danger)] hover:text-[var(--danger)] disabled:opacity-50 sm:w-auto sm:py-1.5"
                             >
                               Revoke
                             </button>
-                          </button>
+                          </div>
                         </li>
                       );
                     })}
@@ -1232,10 +1254,10 @@ export function SweepApp() {
           </NetworkGuard>
         </main>
 
-        {/* Right rail */}
-        <aside className="flex w-full shrink-0 flex-col gap-4 border-b border-[var(--leaf)] bg-[var(--paper)]/80 p-4 lg:h-full lg:w-[320px] lg:overflow-y-auto lg:border-b-0">
-          {/* Purple block */}
-          <div className="bg-[var(--leaf)] p-5 text-white">
+        {/* Right rail — stacked on mobile, 2-col on tablet, sidebar on lg+ */}
+        <aside className="grid w-full shrink-0 grid-cols-1 gap-3 border-b border-[var(--leaf)] bg-[var(--paper)]/80 p-3 sm:grid-cols-2 sm:gap-4 sm:p-4 lg:flex lg:h-full lg:w-[300px] lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:border-b-0 xl:w-[320px]">
+          {/* Purple block — full width on tablet row */}
+          <div className="bg-[var(--leaf)] p-4 text-white sm:col-span-2 sm:p-5 lg:col-span-1">
             <div className="mb-4 flex items-start justify-between">
               <div className="flex h-10 w-10 items-center justify-center border border-white/40 bg-black/20">
                 <Lock className="h-5 w-5" strokeWidth={1.75} />
@@ -1246,9 +1268,9 @@ export function SweepApp() {
               SWEEP
             </p>
             <p className="mt-1 text-xs text-white/75">
-              Dust &amp; approvals · Monad Testnet
+              Dust &amp; approvals · multi-chain
             </p>
-            <div className="mt-5">
+            <div className="mt-5 hidden lg:block">
               {isConnected ? (
                 <div className="border border-white bg-white px-3 py-2.5 text-center [&_button]:w-full [&_button]:justify-center">
                   <ConnectButton showBalance={false} chainStatus="none" />

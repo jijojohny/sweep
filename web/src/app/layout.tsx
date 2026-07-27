@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Syne, DM_Sans, IBM_Plex_Mono } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import "./globals.css";
@@ -25,6 +25,18 @@ export const metadata: Metadata = {
   title: "Sweep — Wallet Dust & Approval Cleaner",
   description:
     "Scan Monad dust tokens and risky approvals. Batch-sweep junk in one transaction. Revoke stale allowances.",
+  icons: {
+    icon: [{ url: "/sweep-logo.png", type: "image/png" }],
+    apple: [{ url: "/sweep-logo.png", type: "image/png" }],
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: "cover",
+  themeColor: "#6E54FF",
 };
 
 export default function RootLayout({

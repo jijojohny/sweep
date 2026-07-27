@@ -20,7 +20,7 @@ export function NetworkGuard({ lock = true, children }: Props) {
   const banner = wrong ? (
     <div
       role="alert"
-      className="mb-4 flex flex-wrap items-center gap-3 border border-[var(--danger)] bg-[var(--danger)]/5 px-4 py-3 animate-slide-up"
+      className="mb-4 flex flex-col gap-3 border border-[var(--danger)] bg-[var(--danger)]/5 px-3 py-3 animate-slide-up sm:flex-row sm:flex-wrap sm:items-center sm:px-4"
     >
       <span className="tech-label text-[var(--danger)]">
         SYSLOG: [WARN] WRONG_CHAIN
@@ -35,7 +35,7 @@ export function NetworkGuard({ lock = true, children }: Props) {
             type="button"
             disabled={isPending}
             onClick={() => switchChain({ chainId: c.id })}
-            className="tech-label inline-flex items-center gap-2 bg-[var(--leaf)] px-3 py-2 text-white transition hover:brightness-110 disabled:opacity-50"
+            className="tech-label inline-flex flex-1 items-center justify-center gap-2 bg-[var(--leaf)] px-3 py-2.5 text-white transition hover:brightness-110 disabled:opacity-50 sm:flex-none"
           >
             {isPending && variables?.chainId === c.id ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -64,10 +64,10 @@ export function NetworkGuard({ lock = true, children }: Props) {
             {children}
           </div>
           <div
-            className="absolute inset-0 z-10 flex items-start justify-center pt-8"
+            className="absolute inset-0 z-10 flex items-start justify-center px-4 pt-8"
             aria-live="polite"
           >
-            <p className="tech-label border border-[var(--leaf)] bg-[var(--paper)] px-4 py-3 text-[var(--ink)] shadow-sm">
+            <p className="tech-label border border-[var(--leaf)] bg-[var(--paper)] px-4 py-3 text-center text-[var(--ink)] shadow-sm">
               SWITCH NETWORK TO UNLOCK
             </p>
           </div>
